@@ -1,0 +1,746 @@
+.table {
+  --side: max(var(--pad), env(safe-area-inset-left), env(safe-area-inset-right));
+  --pad: clamp(18px, 3vw, 68px);
+  --hand-card: min(11.6vw, 18.6dvh, 360px);
+  --hand-height: calc(var(--hand-card) * 1.5);
+  --base: calc(var(--bottom) + 4.3dvh);
+  --raise: calc(var(--hand-card) * 0.17);
+  --action-bottom: calc(var(--base) + var(--hand-height) + 6.7dvh);
+  --button-h: clamp(42px, 6.75dvh, 100px);
+  --status-bottom: calc(var(--button-h) + 1.6dvh);
+  --status-h: clamp(21px, 3.1dvh, 58px);
+  --played: min(6.45vw, 8.2dvh, 165px);
+  --info-top: calc(var(--top) + max(62px, 9.65dvh));
+  --info-h: clamp(78px, 13.8dvh, 264px);
+  --info-w: min(66vw, 126dvh, 2440px);
+  --player-y: calc(var(--info-top) + (var(--info-h) - var(--avatar)) / 2);
+  --recent-y: calc(var(--top) + 29dvh);
+  --avatar: clamp(48px, min(5.5vw, 8.1dvh), 150px);
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.table .topbar {
+  top: calc(var(--top) + 2.15dvh);
+  pointer-events: none;
+}
+.table .topbar > * {
+  pointer-events: auto;
+}
+.table-nav,
+.room-meta,
+.player,
+.role,
+.hand-tools,
+.actions,
+.turn-head,
+.clock {
+  display: flex;
+  align-items: center;
+}
+.table-nav {
+  gap: 12px;
+}
+.table-nav > .round {
+  margin-left: -9px;
+}
+.room-meta {
+  font-size: 14px;
+  gap: 12px;
+  color: var(--muted);
+}
+.room-meta strong {
+  color: var(--ink);
+  font-size: 16px;
+}
+.room-meta span {
+  white-space: nowrap;
+}
+.hand,
+.action-zone,
+.recent.self {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.player {
+  position: absolute;
+  top: var(--player-y);
+  gap: clamp(10px, 1vw, 20px);
+  width: min(20vw, calc((100% - var(--info-w)) / 2 - var(--side) - 1vw));
+}
+.player.left,
+.player.self {
+  left: var(--side);
+}
+.player.right {
+  right: var(--side);
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.player.self,
+.hand-tools {
+  top: auto;
+  bottom: calc(var(--action-bottom) + var(--button-h) * 0.5);
+  transform: translateY(50%);
+}
+.portrait {
+  position: relative;
+  flex: none;
+}
+.active .avatar {
+  outline: 2px solid #e17a47;
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+.role {
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 3px;
+  white-space: nowrap;
+  color: #474b54;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+  background: #f2f3f5;
+  padding: 2px 6px;
+  box-shadow: 0 0 0 2px #fff;
+}
+.role.landlord {
+  color: #a34419;
+  background: #ffe8d6;
+}
+.role svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+.details {
+  flex: 1;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+}
+.details strong,
+.details small,
+.details .score {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.details strong {
+  font-size: clamp(15px, 1.28vw, 19px);
+}
+.details small,
+.score {
+  color: var(--muted);
+  font-size: 14px;
+}
+.remain {
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+}
+@container (max-width: 68px) {
+  .details [data-short] span {
+    display: none;
+  }
+  .details [data-short]::after {
+    content: attr(data-short);
+  }
+}
+.remain.warn {
+  color: var(--red);
+}
+.recent {
+  width: 36%;
+  top: var(--recent-y);
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: calc(var(--played) * 1.5);
+  pointer-events: none;
+  z-index: 1;
+}
+.recent.left {
+  left: calc(var(--side) + var(--avatar) + 1vw);
+}
+.recent.right {
+  right: calc(var(--side) + var(--avatar) + 1vw);
+  justify-content: flex-end;
+}
+.recent.self {
+  top: auto;
+  bottom: calc(var(--action-bottom) + var(--button-h) + 1.8dvh);
+  left: 0;
+  width: 100%;
+  justify-content: center;
+  transform: none;
+}
+.recent > span {
+  color: var(--sub);
+  font-size: clamp(16px, 2.6dvh, 24px);
+  font-weight: 600;
+}
+.special {
+  position: absolute;
+  inset: 39% 0 auto 0;
+  z-index: 2;
+  text-align: center;
+  font-size: clamp(26px, 5dvh, 52px);
+  color: var(--ink);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  text-shadow:
+    0 0 14px #fff,
+    0 0 4px #fff;
+}
+.action-zone {
+  bottom: var(--action-bottom);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.action-zone.mine .turn-head {
+  position: absolute;
+  bottom: var(--status-bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--ink);
+}
+.turn-head:empty {
+  display: none;
+}
+.turn-head {
+  height: var(--status-h);
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.turn-head span:empty {
+  display: none;
+}
+.clock {
+  gap: 5px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.clock.hurry {
+  color: var(--red);
+}
+.actions {
+  height: var(--button-h);
+  gap: 12px;
+  justify-content: center;
+  white-space: nowrap;
+}
+.actions .game-btn {
+  font-size: clamp(16px, 2.45dvh, 36px);
+  height: var(--button-h);
+  min-height: 0;
+  min-width: clamp(95px, 9.1vw, 285px);
+}
+.turn-label bdi {
+  max-width: min(20vw, 12em);
+}
+.turn-label {
+  font-size: 16px;
+  color: var(--muted);
+}
+.hand-tools {
+  position: absolute;
+  right: var(--side);
+  gap: 5px;
+}
+.hand-tools button {
+  font-size: 14px;
+  padding: 0 10px;
+  height: 40px;
+  color: var(--sub);
+  border-radius: 9px;
+}
+.hand,
+.spread {
+  --width: var(--played);
+  --step: calc(var(--width) * 0.35);
+  width: min(100%, calc(var(--width) + var(--gaps) * var(--step)));
+  height: calc(var(--width) * 1.5);
+  flex: none;
+}
+.spread {
+  position: relative;
+  display: block;
+}
+.recent.self .spread {
+  max-width: 68vw;
+}
+.poker {
+  display: block;
+  position: absolute;
+  top: 0;
+  width: var(--width);
+  height: auto;
+  aspect-ratio: 2/3;
+  left: calc((100% - var(--width)) * var(--pos));
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--width) * 0.082);
+  box-shadow:
+    inset 0 0 0 1px #cfd2d8,
+    0 2px 4px #1b23300a;
+  background: #fff;
+  color: #1e2026;
+  overflow: hidden;
+}
+.face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-rank);
+  pointer-events: none;
+}
+.index {
+  font-weight: 700;
+}
+.hand .poker:not(:last-child) .mirror,
+.recent .poker:not(:last-child) .mirror {
+  display: none;
+}
+.red {
+  color: var(--red);
+}
+.back {
+  position: absolute;
+  inset: 3px;
+  background: #eceef1;
+  border-radius: calc(var(--width) * 0.06);
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--width) * 0.5);
+  color: #a0a5ae;
+}
+.back::before {
+  content: '♠';
+}
+.hand {
+  --width: var(--hand-card);
+  --step: calc(var(--width) * 0.345);
+  width: min(calc(100% - var(--side) * 2), calc(var(--width) + var(--gaps) * var(--step)));
+  height: var(--hand-height);
+  bottom: var(--base);
+  z-index: 2;
+  touch-action: none;
+}
+.hand .poker {
+  box-shadow:
+    inset 0 0 0 1px #c9ccd2,
+    -2px 2px 7px #1e263410,
+    0 5px 13px #1e263408;
+  transition:
+    transform 0.14s ease,
+    background 0.12s,
+    box-shadow 0.15s;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+button.poker:active:not(:disabled) {
+  transform: none;
+}
+.hand .poker:focus-visible {
+  outline-offset: -4px;
+}
+.hand .poker.selected,
+.hand .poker.selected:active:not(:disabled) {
+  transform: translateY(calc(-1 * var(--raise)));
+  background: #fff6ed;
+  box-shadow:
+    inset 0 0 0 2px #e48148,
+    0 4px 12px #ac582714;
+}
+@media (hover: hover) {
+  .hand .poker:hover:not(:disabled, :active, .selected) {
+    transform: translateY(-5px);
+  }
+}
+@media (min-width: 1060px) and (min-height: 620px) {
+  .table .room-meta,
+  .role,
+  .details small,
+  .score,
+  .hand-tools button {
+    font-size: calc(var(--ui) * 0.9);
+  }
+  .room-meta strong,
+  .table .turn-head,
+  .remain,
+  .turn-label {
+    font-size: calc(var(--ui) * 1.04);
+  }
+  .table .player .details strong {
+    font-size: calc(var(--ui) * 1.17);
+  }
+  .table .role {
+    font-size: calc(var(--ui) * 0.8);
+    padding: 0.18em 0.5em;
+    bottom: -0.8em;
+    border-radius: 0.55em;
+  }
+  .role svg {
+    width: 1.07em;
+    height: 1.07em;
+  }
+  .actions {
+    gap: calc(var(--ui) * 0.86);
+  }
+  .table .actions button {
+    border-radius: calc(var(--ui) * 0.72);
+  }
+  .hand-tools button {
+    height: calc(var(--ui) * 2.56);
+    padding: 0 0.75em;
+  }
+  .room-meta,
+  .table-nav {
+    gap: calc(var(--ui) * 0.92);
+  }
+  .table-nav {
+    max-width: 34vw;
+  }
+}
+@media (max-width: 1040px) {
+  .room-meta {
+    display: grid;
+    gap: 2px;
+    font-size: 13px;
+  }
+  .room-meta strong {
+    font-size: 15px;
+  }
+  .table .tools,
+  .table .controls {
+    gap: 1px;
+  }
+  .table .tools > .mini {
+    margin-right: 5px;
+  }
+  .table .tools > .mini::after {
+    right: -3px;
+  }
+  .table .round {
+    width: 35px;
+  }
+  .hand-tools {
+    gap: 0;
+  }
+  .hand-tools button {
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .actions {
+    gap: 9px;
+  }
+}
+@media (max-width: 860px), (max-height: 555px) {
+  .table {
+    --pad: 2.25vw;
+    --hand-card: min(11vw, 16.5dvh);
+    --base: calc(var(--bottom) + 3dvh);
+    --action-bottom: calc(var(--base) + var(--hand-height) + 5.5dvh);
+    --button-h: clamp(32px, 9.4dvh, 42px);
+    --status-bottom: calc(var(--button-h) + 1dvh);
+    --status-h: clamp(16px, 4.3dvh, 21px);
+    --played: min(5.4vw, 8dvh);
+    --info-top: calc(var(--top) + max(41px, 10.8dvh));
+    --info-h: clamp(54px, 14.8dvh, 92px);
+    --info-w: min(65vw, 760px);
+    --recent-y: calc(var(--top) + max(31dvh, 101px));
+    --avatar: clamp(34px, min(5.5vw, 10dvh), 52px);
+  }
+  .table .topbar {
+    top: calc(var(--top) + 1.25dvh);
+  }
+  .table .round {
+    width: 32px;
+    height: 33px;
+  }
+  .table .round svg {
+    width: 18px;
+    height: 18px;
+  }
+  .table-nav {
+    gap: 6px;
+  }
+  .table-nav > .round {
+    margin-left: -6px;
+  }
+  .room-meta {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .room-meta strong {
+    font-size: 13px;
+  }
+  .table .mini {
+    font-size: 13px;
+    height: 33px;
+    padding: 0 5px;
+  }
+  .player {
+    gap: 8px;
+  }
+  .details {
+    gap: 0;
+    line-height: 1.3;
+  }
+  .details strong,
+  .remain {
+    font-size: 13px;
+  }
+  .details small,
+  .score {
+    font-size: 11px;
+  }
+  .role {
+    bottom: -8px;
+    padding: 1px 4px;
+    font-size: 10px;
+    line-height: 1.25;
+    gap: 1px;
+  }
+  .role svg {
+    height: 11px;
+    width: 11px;
+  }
+  .active .avatar {
+    outline-offset: 2px;
+  }
+  .turn-head {
+    gap: 7px;
+    font-size: 13px;
+  }
+  .turn-label,
+  .recent > span {
+    font-size: 14px;
+  }
+  .hand-tools button {
+    font-size: 12px;
+    padding: 0 5px;
+    height: 34px;
+  }
+  .actions .game-btn {
+    font-size: 14px;
+    min-width: clamp(66px, 10vw, 92px);
+    padding: 0 12px;
+    border-radius: 9px;
+  }
+  .hand .poker.selected {
+    box-shadow:
+      inset 0 0 0 1.5px #e48148,
+      0 4px 12px #ac582714;
+  }
+}
+@media (max-width: 1210px), (max-height: 719px) {
+  .table .role:lang(en) {
+    padding-inline: 3px;
+  }
+  .role:lang(en) svg {
+    display: none;
+  }
+}
+@media (max-width: 860px), (max-height: 555px) {
+  .table .role:lang(en) {
+    font-size: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .table .fullscreen {
+    display: none;
+  }
+}
+@media (max-width: 670px) {
+  .table .controls button:first-child {
+    display: none;
+  }
+  .table .round {
+    width: 29px;
+  }
+  .table .tools > .mini {
+    font-size: 12px;
+  }
+  .table .tools > .mini::after {
+    display: none;
+  }
+  .table .tools > .mini {
+    margin-right: 0;
+  }
+  .details strong {
+    font-size: 12px;
+  }
+  .hand-tools button {
+    flex-direction: column;
+    font-size: 11px;
+    gap: 2px;
+    padding: 0 6px;
+    height: 40px;
+  }
+  .hand-tools svg {
+    width: 16px;
+    height: 16px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .recent > span {
+    font-size: 13px;
+  }
+  .table-nav {
+    gap: 3px;
+  }
+}
+@media (max-width: 550px) and (min-aspect-ratio: 6/5) {
+  .table {
+    --info-w: 62vw;
+  }
+  .details small {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 6/5) and (max-width: 940px) {
+  .table {
+    --pad: 4vw;
+    --hand-card: min(21vw, 9.8dvh);
+    --hand-height: calc(var(--hand-card) * 2.31);
+    --base: calc(var(--bottom) + 2.8dvh);
+    --button-h: clamp(35px, 5.6dvh, 48px);
+    --action-bottom: calc(var(--base) + var(--hand-height) + 10dvh);
+    --status-bottom: calc(var(--button-h) + 1.2dvh);
+    --status-h: clamp(17px, 2.7dvh, 25px);
+    --played: min(10vw, 5.8dvh);
+    --info-top: calc(var(--top) + max(52px, 9.7dvh));
+    --info-w: min(820px, calc(100% - var(--side) * 2));
+    --info-h: clamp(70px, min(22vw, 13.2dvh), 125px);
+    --player-y: calc(var(--top) + 26dvh);
+    --recent-y: calc(var(--top) + 37.5dvh);
+    --avatar: clamp(32px, min(11vw, 5.6dvh), 56px);
+  }
+  .table .topbar {
+    top: calc(var(--top) + 1.3dvh);
+  }
+  .table .controls button:first-child {
+    display: inline-flex;
+  }
+  .table .tools > .mini {
+    font-size: 13px;
+  }
+  .table .round {
+    width: 33px;
+  }
+  .player {
+    width: 44%;
+    gap: 9px;
+  }
+  .player.self,
+  .hand-tools {
+    bottom: calc(var(--base) + var(--hand-height) + 5.7dvh);
+  }
+  .hand-tools button {
+    font-size: 12px;
+    flex-direction: row;
+    gap: 3px;
+    padding: 0 6px;
+  }
+  .details {
+    gap: 1px;
+  }
+  .details strong {
+    font-size: 14px;
+  }
+  .player.self .details small {
+    display: none;
+  }
+  .player.self .details strong {
+    max-width: 25vw;
+  }
+  .role {
+    font-size: 11px;
+  }
+  .recent.left {
+    left: var(--side);
+  }
+  .recent.right {
+    right: var(--side);
+  }
+  .recent {
+    width: 44vw;
+  }
+  .recent.self .spread {
+    max-width: 85vw;
+  }
+  .actions {
+    gap: 10px;
+  }
+  .actions .game-btn {
+    min-width: clamp(80px, 22vw, 105px);
+    font-size: 16px;
+  }
+  .turn-head,
+  .turn-label {
+    font-size: 14px;
+  }
+  .hand {
+    --step: calc(var(--width) * 0.36);
+    width: min(calc(100% - var(--side) * 2), calc(var(--width) + var(--narrow-gaps) * var(--step)));
+  }
+  .hand .index .joker {
+    transform: translate(3px, 1px) scale(0.81, 0.6);
+  }
+  .hand .poker {
+    top: calc(var(--row) * var(--width) * 0.81);
+    left: calc((100% - var(--width)) * var(--narrow-pos));
+  }
+  .hand:not(.split) .poker {
+    top: calc(var(--width) * 0.48);
+  }
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  .table {
+    --pad: 3vw;
+  }
+  .table .round {
+    width: 28px;
+  }
+  .table .controls button:first-child {
+    display: none;
+  }
+  .table .tools > .mini {
+    font-size: 12px;
+  }
+  .hand-tools button {
+    flex-direction: column;
+    font-size: 11px;
+  }
+}
+@media (max-height: 620px) and (max-aspect-ratio: 6/5) {
+  .table {
+    --played: min(8vw, 5.8dvh);
+    --recent-y: calc(var(--top) + 38.6dvh);
+  }
+  .details small {
+    display: none;
+  }
+  .actions .game-btn {
+    font-size: 14px;
+  }
+}
