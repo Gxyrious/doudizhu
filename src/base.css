@@ -126,8 +126,7 @@ button svg,
 .room-code,
 .invite-open,
 .room-rules,
-.dialog-actions,
-.summary-links {
+.dialog-actions {
   display: flex;
   align-items: center;
 }
@@ -208,6 +207,10 @@ button svg,
 .avatar-4 {
   color: #cc3d46;
   background: #fff2f2;
+}
+[data-role='landlord'] .avatar {
+  color: white;
+  background: #ed762b;
 }
 .identity {
   display: grid;
@@ -454,8 +457,7 @@ button svg,
   text-align: center;
   margin: 88px 0 44px;
 }
-.room-box h1,
-.final-card h1 {
+.room-box h1 {
   font-size: clamp(26px, 5dvh, 72px);
   line-height: 1.35;
 }
@@ -805,8 +807,7 @@ button svg,
     width: min(92vw, 500px);
     margin: 52px 0 8px;
   }
-  .room-box h1,
-  .final-card h1 {
+  .room-box h1 {
     font-size: 21px;
   }
   .room-rules {

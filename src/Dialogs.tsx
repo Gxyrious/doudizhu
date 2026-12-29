@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import type { MessageCode } from '../shared/messages'
-import { displayName, roundName } from './labels'
+import { Summary } from './Settlement'
 import { LanguagePicker } from './LanguagePicker'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Crown, LogOut, Sparkles, Trophy, Volume2, X } from 'lucide-react'
+import { Check, LogOut, Trophy, Volume2, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import { QRCodeSVG } from 'qrcode.react'
 import { avatars, type Account, type Totals, type HistoryPage, type RoomView } from '../shared/protocol'
-import { multiplier, stake } from '../shared/game'
 import { Avatar } from './Avatar'
 import { CreateRoom, Dissolve, Vote } from './RoomTools'
 import { localVoice, say, sound } from './audio'
@@ -60,14 +59,16 @@ function Sheet({
       }}
     >
       <div className="sheet-inner">
-        <header>
-          <h2 id="dialog-title">{title}</h2>
-          {kind !== 'vote' && (
-            <button className="close" aria-label={t('common.close')} onClick={close}>
-              <X />
-            </button>
-          )}
-        </header>
+        {kind !== 'result' && (
+          <header>
+            <h2 id="dialog-title">{title}</h2>
+            {kind !== 'vote' && (
+              <button className="close" aria-label={t('common.close')} onClick={close}>
+                <X />
+              </button>
+            )}
+          </header>
+        )}
         <div className="sheet-content">{children}</div>
       </div>
     </dialog>
@@ -247,7 +248,9 @@ function Preferences({ settings: s, updateSettings: set }: DialogProps) {
             aria-label={name}
             value={s[key]}
             onChange={(e) => set({ ...s, [key]: Number(e.target.value), muted: false })}
-            onPointerUp={() => (key === 'voice' ? say(t('action.call'), language) : sound('click'))}
+            onPointerUp={() =>
+              key === 'voice' ? say(t('action.bid', { score: 3 }), language) : sound('click')
+            }
           />
           <output>{s[key]}</output>
         </label>
@@ -272,6 +275,7 @@ function Rules() {
       <h3>{t('rules.bidding')}</h3>
       <p>{t('rules.deal')}</p>
       <p>{t('rules.bid')}</p>
+      <p>{t('rules.redeal')}</p>
       <p>{t('rules.force')}</p>
       <h3>{t('rules.rooms')}</h3>
       <p>{t('rules.turns')}</p>
@@ -297,6 +301,7 @@ function Rules() {
       <p>{t('rules.spring')}</p>
       <h3>{t('rules.controls')}</h3>
       <p>{t('rules.play')}</p>
+      <p>{t('rules.auto')}</p>
       <p>{t('rules.history')}</p>
     </div>
   )
@@ -417,112 +422,15 @@ function Records({ stats }: { stats: Totals }) {
   )
 }
 
-function Summary({ view, send, open }: { view: RoomView; send: Send; open: Open }) {
-  const { t } = useTranslation()
-  const g = view.board!,
-    result = g.result!,
-    me = view.seats[view.me]!
-  const departed = view.seats.some((p) => p?.left)
-  const players = [g.landlord!, (g.landlord! + 1) % 3, (g.landlord! + 2) % 3]
-  return (
-    <div className="summary">
-      <div className="payout">
-        <span>{roundName(t, view)}</span>
-        {signed(result.points[view.me])}
-      </div>
-      <div className="reasons">
-        <span>{t('common.base')}</span>
-        <span>{t('score.grabs', { value: g.grabs })}</span>
-        <span>{t('score.bombs', { value: g.bombs })}</span>
-        {result.spring && (
-          <b>
-            <Sparkles />
-            {t(`score.${result.spring}`)}
-          </b>
-        )}
-        <strong>{t('score.multiplier', { value: multiplier(g) })}</strong>
-      </div>
-      <div className="scoreboard">
-        <div>
-          <span>{t('common.player')}</span>
-          <span>{t('action.double')}</span>
-          <span>{t('score.current')}</span>
-          <span>{t('score.total')}</span>
-        </div>
-        {players.map((i) => {
-          const p = view.seats[i]!
-          return (
-            <div key={i} className={i === view.me ? 'is-me' : ''}>
-              <span>
-                {g.landlord === i && <Crown />}
-                {displayName(t, p)}
-                {i === view.me ? t('common.selfTag') : p.left ? t('common.leftTag') : ''}
-              </span>
-              <span>{g.doubled[i] ? '×2' : '—'}</span>
-              <b className={result.points[i] > 0 ? 'up' : 'down'}>{signed(result.points[i])}</b>
-              <span>{signed(p.score)}</span>
-            </div>
-          )
-        })}
-      </div>
-      <p className="help">
-        {t('score.winner', {
-          name: displayName(t, view.seats[result.winner]!),
-          a: stake(g, players[1]),
-          b: stake(g, players[2]),
-        })}
-      </p>
-      {!view.solo && (
-        <p className="ready-line">
-          {departed
-            ? t('score.vacancy')
-            : t('score.ready', { count: view.seats.filter((p) => p?.ready).length })}
-        </p>
-      )}
-      <div className="dialog-actions">
-        <button className="game-btn" onClick={() => void send({ type: 'leave' })}>
-          {t('common.lobby')}
-        </button>
-        {departed ? (
-          <button className="game-btn primary" onClick={() => void send({ type: 'waiting' })}>
-            {t('score.back')}
-          </button>
-        ) : (
-          <button className="game-btn primary" onClick={() => void send({ type: 'ready' })}>
-            {me.ready ? t('score.unready') : t('score.again')}
-          </button>
-        )}
-      </div>
-      <div className="summary-links">
-        {!departed && !view.solo && view.host === view.me && (
-          <button className="text-btn" onClick={() => void send({ type: 'waiting' })}>
-            {t('score.seats')}
-          </button>
-        )}
-        {!view.solo && (
-          <button className="text-btn" onClick={() => open('dissolve')}>
-            {t('dialog.dissolve')}
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export function Dialogs(props: DialogProps & { notice: string }) {
   const { t } = useTranslation()
   const { panel, open, view, send } = props
   const close = () => open(panel === 'dissolve' && view?.board?.result ? 'result' : null)
   const result = panel === 'result' && view?.board?.result
-  const won = result && result.points[view.me] > 0
-  const title = !result
-    ? t(`dialog.${panel}`)
-    : view.board!.landlord === view.me
-      ? t(won ? 'score.landlordWin' : 'score.landlordLoss')
-      : t(won ? 'score.farmerWin' : 'score.farmerLoss')
-  const style = result ? (won ? 'result victory' : 'result defeat') : panel
+  if (panel === 'result' && !result) return null
+  const title = t(`dialog.${panel}`)
   return (
-    <Sheet title={title} close={close} kind={panel === 'profile' ? 'personal' : style}>
+    <Sheet title={title} close={close} kind={panel === 'profile' ? 'personal' : panel}>
       {panel === 'create' && <CreateRoom send={send} />}
       {panel === 'dissolve' && view && <Dissolve send={send} view={view} cancel={close} />}
       {panel === 'vote' && view?.vote && <Vote send={send} view={view} offset={props.offset} />}
@@ -532,9 +440,9 @@ export function Dialogs(props: DialogProps & { notice: string }) {
       {panel === 'sound' && <Preferences {...props} />}
       {panel === 'rules' && <Rules />}
       {panel === 'records' && <Records stats={props.stats} />}
-      {panel === 'exit' && (
+      {panel === 'exit' && view?.solo && (
         <div className="stack">
-          <p className="exit-message">{view?.solo ? t('room.leavePractice') : t('room.leaveMatch')}</p>
+          <p className="exit-message">{t('room.leavePractice')}</p>
           <div className="dialog-actions">
             <button className="game-btn" onClick={() => void send({ type: 'leave' })}>
               {t('room.exit')}
@@ -545,7 +453,7 @@ export function Dialogs(props: DialogProps & { notice: string }) {
           </div>
         </div>
       )}
-      {result && <Summary view={view} send={send} open={open} />}
+      {result && <Summary view={view} send={send} open={open} offset={props.offset} />}
       {props.notice && (
         <motion.div role="status" className="toast" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           {props.notice}

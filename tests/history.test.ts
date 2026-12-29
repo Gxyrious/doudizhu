@@ -6,10 +6,9 @@ import { identify } from '../shared/cards'
 
 it('keeps all rows empty before the first play and hides them until a bid wins', () => {
   const history: Turn[] = [
-    { seat: 0, type: 'call' },
-    { seat: 1, type: 'rob' },
-    { seat: 2, type: 'skipRob' },
-    { seat: 0, type: 'skipRob' },
+    { seat: 0, type: 'bid', score: 1 },
+    { seat: 1, type: 'bid', score: 2 },
+    { seat: 2, type: 'bid', score: 0 },
     { seat: 1, type: 'double' },
   ]
   expect(historyRows({ landlord: null, history })).toEqual([])
@@ -34,7 +33,7 @@ it('aligns plays and passes in landlord order across tricks', () => {
       { seat: landlord, type: 'play', move: identify([52, 53])! },
     ]
     const history: Turn[] = [
-      { seat: landlord, type: 'call' },
+      { seat: landlord, type: 'bid', score: 3 },
       { seat: lower, type: 'double' },
       { seat: upper, type: 'skipDouble' },
       ...plays,
@@ -56,7 +55,7 @@ it('clears redeals and reconstructs the full play sequence', () => {
   const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32
   const g = deal(0, random)
   for (let i = 0; i < 9; i++) {
-    expect(act(g, g.current, { type: 'bid', yes: false }, random)).toBeNull()
+    expect(act(g, g.current, { type: 'bid', score: 0 }, random)).toBeNull()
     expect(historyRows(g).flatMap((row) => row.turns)).toEqual([])
   }
   const log: Turn[] = []

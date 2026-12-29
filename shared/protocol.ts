@@ -1,4 +1,4 @@
-import type { Action, Board, Result } from './game.js'
+import type { Action, Board, Result, BidScore } from './game.js'
 import type { Card } from './cards.js'
 import type { Dissolution, Options, RoomRules } from './room-rules.js'
 
@@ -25,11 +25,10 @@ export type Player = Profile & {
   online: boolean
   auto: boolean
   score: number
-  ready: boolean
-  left?: boolean
 }
 export type Session = { code: string; key: string }
 export type FinalScore = Profile & {
+  seat: number
   bot: boolean
   mine: boolean
   score: number
@@ -49,7 +48,8 @@ export type MatchReport = {
     landlord: number
     winner: Profile & { bot: boolean }
     landlordWon: boolean
-    grabs: number
+    base: BidScore
+    doubled: boolean[]
     bombs: number
   } | null
 }
@@ -75,7 +75,7 @@ export type Command =
   | { type: 'join'; code: string }
   | { type: 'resume'; session: Session }
   | { type: 'bot'; seat: number; add: boolean }
-  | { type: 'start' | 'leave' | 'ready' | 'waiting' }
+  | { type: 'start' | 'leave' | 'again' }
   | { type: 'auto'; enabled: boolean }
   | { type: 'action'; action: Action; round: number; step: number }
 

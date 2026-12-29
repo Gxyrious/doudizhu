@@ -12,7 +12,7 @@ import { useSound } from './audio'
 import { Lobby, Waiting } from './Lobby'
 import { Table } from './Table'
 import { Dialogs } from './Dialogs'
-import { FinalScores } from './RoomTools'
+import { FinalScores } from './Settlement'
 
 export default function App() {
   const { t } = useTranslation()
@@ -105,7 +105,7 @@ function GameClient({
   useEffect(() => {
     open(scene === 'lobby' && joinCode() ? 'join' : null)
     if (scene === 'result') {
-      const timer = setTimeout(() => open('result'), 450)
+      const timer = setTimeout(() => open('result'), 220)
       return () => clearTimeout(timer)
     }
     return undefined

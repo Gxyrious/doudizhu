@@ -50,6 +50,10 @@
   color: var(--muted);
   font-size: 0.87em;
 }
+.factor strong {
+  color: var(--ink);
+  font-size: 1.12em;
+}
 .factor b {
   color: var(--ink);
   font-size: 1.43em;
@@ -59,14 +63,23 @@
   flex: 1;
   border-left: 1px solid var(--line);
   padding: 0.22em 0 0.22em 1em;
-  gap: 0.85em;
+  gap: 0.7em;
   color: var(--sub);
   line-height: 1.2;
   white-space: nowrap;
 }
 .counter > span {
-  color: var(--muted);
-  font-size: 0.9em;
+  writing-mode: vertical-rl;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  font-size: 0.8em;
+  padding: 0.48em 0.32em;
+  border-radius: 0.5em;
+  background: var(--soft);
+}
+.counter > span:lang(en) {
+  font-size: 0.72em;
+  letter-spacing: 0.03em;
 }
 .count-grid {
   flex: 1;
@@ -84,6 +97,9 @@
   font-family: var(--font-rank);
   font-size: 1.1em;
   font-weight: 600;
+}
+.count-grid > div:first-child:not(.empty) > span {
+  color: var(--red);
 }
 .count-grid b {
   font-size: 1.14em;
@@ -281,9 +297,6 @@
   }
 }
 @media (max-width: 1199px), (max-height: 615px) {
-  .counter > span {
-    display: none;
-  }
   .table-info {
     --history-label: 7.7em;
   }
@@ -301,6 +314,12 @@
   }
 }
 @media (max-width: 860px), (max-height: 555px) {
+  .counter {
+    gap: 0.3em;
+  }
+  .counter > span {
+    padding: 0.28em 0.14em;
+  }
   .table-info {
     --info-type: clamp(11px, min(1.66vw, 3.2dvh), 14px);
     --kitty-card: min(4.4vw, calc(var(--info-h) * 0.51));
@@ -369,7 +388,7 @@
     font-size: 1.09em;
   }
 }
-@media (max-width: 540px) {
+@media (max-width: 630px) {
   .table-info {
     --kitty-step: 0.56;
   }
@@ -384,9 +403,6 @@
   }
   .count-grid span span {
     display: none;
-  }
-  .count-grid > div:first-child:not(.empty) > span {
-    color: var(--red);
   }
   .history-player {
     gap: 0.28em;

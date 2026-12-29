@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { cardName } from './labels'
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
-import { rank, ranks, type Card } from '../shared/cards'
+import { selectRange } from './selection'
+import { rank, ranks, type Card, type Move } from '../shared/cards'
 import { sound } from './audio'
 const glyphs = [
   'M0-11 C-4-6-10-3-10 2 A5.6 5.6 0 0 0-1 6 Q-1 9-4 11 H4 Q1 9 1 6 A5.6 5.6 0 0 0 10 2 C10-3 4-6 0-11Z',
@@ -87,10 +88,16 @@ export function Spread({ cards, backs = false }: { cards: Card[]; backs?: boolea
   )
 }
 
-type HandProps = { hand: Card[]; selected: Card[]; select: (cards: Card[]) => void; disabled: boolean }
+type HandProps = {
+  hand: Card[]
+  previous: Move | null
+  selected: Card[]
+  select: (cards: Card[]) => void
+  disabled: boolean
+}
 type Drag = { id: number; start: number; before: Card[]; end: number }
 
-export function Hand({ hand, selected, select, disabled }: HandProps) {
+export function Hand({ hand, previous, selected, select, disabled }: HandProps) {
   const { t } = useTranslation()
   const drag = useRef<Drag | null>(null)
   const area = useRef<HTMLDivElement>(null)
@@ -138,8 +145,19 @@ export function Hand({ hand, selected, select, disabled }: HandProps) {
     }
     update(index)
   }
-  const end = () => {
+  function finish(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
     drag.current = null
+    if (disabled) return
+    if (e.type !== 'pointerup') {
+      select(d.before)
+      return
+    }
+    if (d.start === d.end || d.before.length) return
+    const range = hand.slice(Math.min(d.start, d.end), Math.max(d.start, d.end) + 1)
+    const adjusted = selectRange(range, previous)
+    if (adjusted.length !== range.length) select(adjusted)
   }
   const perRow = hand.length > 10 ? Math.ceil(hand.length / 2) : hand.length
   return (
@@ -152,9 +170,9 @@ export function Hand({ hand, selected, select, disabled }: HandProps) {
       }
       onPointerDown={start}
       onPointerMove={slide}
-      onPointerUp={end}
-      onLostPointerCapture={end}
-      onPointerCancel={end}
+      onPointerUp={finish}
+      onLostPointerCapture={finish}
+      onPointerCancel={finish}
       onContextMenu={(e) => e.preventDefault()}
     >
       {hand.map((card, i) => (

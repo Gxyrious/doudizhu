@@ -227,9 +227,8 @@ export function Waiting({ view, send, ...controls }: ScreenProps) {
         <h1>{t('common.room')}</h1>
         <div className="room-rules">
           <span>{t('lobby.rounds', { count: view.rules.rounds! })}</span>
-          {view.round > 0 && <span>{t('lobby.finished', { count: view.round })}</span>}
           <span>{t('lobby.turnTime', { seconds: view.rules.turnSeconds })}</span>
-          <span>{view.rules.doubling === 'forced' ? t('lobby.forced') : t('lobby.free')}</span>
+          <span>{t(`lobby.${view.rules.doubling}`)}</span>
           <span>{t(view.rules.counter ? 'lobby.counterOn' : 'lobby.counterOff')}</span>
           {view.rules.forceCall && <span>{t('lobby.mustBid')}</span>}
         </div>

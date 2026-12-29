@@ -4,23 +4,27 @@
 
 Play three-player Dou Dizhu in your browser. Invite friends with a six-digit room code, link or QR code. Choose **Quick play** to practice against two bots.
 
-![The landlord leads a pair of threes, Iris plays sevens and Leo selects nines](screenshots/en/table.png)
+![The orange avatar marks the landlord. Each seat shows the player's running score.](screenshots/en/table.png)
 
-## Follow the plays
+## Select cards and review plays
 
-Click or drag to select cards. **Hint** cycles through legal plays. Hold **H** or **History** to see the landlord’s plays in the first row, followed by the next and previous players. Release to bring back the bottom cards, multiplier and card counter.
+Click individual cards or drag across a group. Drag over **33 4 5 6 77** and release to select **3 4 5 6 7**. When following, the game looks for a play that beats the previous one. **Hint** cycles through alternatives. Double-click an empty spot to clear your selection.
 
-![The first column shows the opening pairs of threes, sevens and nines](screenshots/en/history.png)
+Hold **H** or **History** to see the landlord’s plays in the first row, followed by the next and previous players. Release to bring back the bottom cards, base score, multiplier and counter.
+
+![The three players’ cards and passes in playing order](screenshots/en/history.png)
 
 ## Private rooms
 
-- Choose **1–99 rounds** and **5–20 seconds per turn**. Set optional or required doubling, enable the counter, or require a bid with both jokers or all four twos.
-- Reconnect after a dropped connection. A room ends early if at least half of the human players vote to close it. Completed rounds stay in your account history.
-- Each player can choose English, 简体中文, 繁體中文 or 日本語 independently.
+- Choose **1–99 rounds** and **5–20 seconds per turn**. A random player opens the first round. The player after the previous landlord opens each subsequent round.
+- Pass or bid **1, 2 or 3**. Each bid must beat the current high bid. A bid of 3 wins immediately. The winning bid sets the base score.
+- Optionally enable the card counter and require a bid with both jokers or all four 2s. Doubling can be optional or required. The third option requires doubling and limits bids to 3. You may still pass unless your hand requires a bid.
+- Each new round starts automatically after a six-second score break. The match ends with final standings. A vote by at least half of the human players can end it early. Completed rounds stay in your account history.
+- Reclaim an offline seat with the same account and room code. Each player can choose English, 简体中文, 繁體中文 or 日本語 independently.
 
 | Create a room | Round results |
 | :---: | :---: |
-| ![Choose rounds, turn timer, doubling and other rules](screenshots/en/room.png) | ![Compare doubling, round scores and totals](screenshots/en/result.png) |
+| ![Choose rounds, turn timer, bidding and doubling](screenshots/en/room.png) | ![Check scores, the countdown and who bids first](screenshots/en/result.png) |
 
 ## Run locally
 

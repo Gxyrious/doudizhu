@@ -6,5 +6,6 @@ import './table.css'
 import './table-info.css'
 import './dialogs.css'
 import './account.css'
+import './settlement.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

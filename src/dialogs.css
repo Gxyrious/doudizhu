@@ -159,7 +159,7 @@ input::placeholder {
   gap: 12px;
   cursor: pointer;
 }
-.toggle input {
+.toggle input[type='checkbox'] {
   appearance: none;
   -webkit-appearance: none;
   background: #cdd1d7;
@@ -172,7 +172,7 @@ input::placeholder {
   margin: 0;
   transition: background 0.15s;
 }
-.toggle input::before {
+.toggle input[type='checkbox']::before {
   content: '';
   position: absolute;
   width: 18px;
@@ -184,10 +184,10 @@ input::placeholder {
   background: #fff;
   transition: transform 0.15s;
 }
-.toggle input:checked {
+.toggle input[type='checkbox']:checked {
   background: var(--ink);
 }
-.toggle input:checked::before {
+.toggle input[type='checkbox']:checked::before {
   transform: translateX(18px);
 }
 .prefs .slider {
@@ -256,19 +256,58 @@ input::placeholder {
   font-size: 14px;
   color: var(--muted);
 }
-.room-form .toggle,
-.room-setting {
+.room-form .toggle {
   min-height: 32px;
 }
-.room-setting {
+.time-limit small {
+  font-weight: 400;
+  margin-left: 0.4em;
+  color: var(--muted);
+}
+.time-value {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding-inline: 0.8em;
+  color: var(--muted);
+  font-weight: 400;
 }
-.room-setting > span {
+.time-value:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px #2529340b;
+}
+.time-value:has([aria-invalid='true']) {
+  border-color: var(--red);
+}
+.time-value input {
+  appearance: textfield;
+  font: inherit;
+  font-size: max(16px, 1em);
   font-weight: 600;
-  font-size: inherit;
+  text-align: center;
+  width: 3em;
+  height: 2.5em;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+}
+.time-value input::-webkit-inner-spin-button,
+.time-value input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.room-form .room-setting .switch-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr;
+  margin-top: 0.55em;
+  align-items: stretch;
+}
+.room-form .room-setting .switch-row button {
+  font-size: 0.93em;
+  padding-inline: 0.3em;
+  text-wrap: balance;
 }
 .language.toggle {
   justify-content: flex-start;
@@ -277,8 +316,7 @@ input::placeholder {
 .language.toggle select {
   margin-left: auto;
 }
-.language.toggle select,
-.time-limit select {
+.language.toggle select {
   appearance: auto;
   color: var(--ink);
   padding: 0 0.7em;
@@ -327,8 +365,7 @@ input::placeholder {
   padding: 0 8px;
 }
 .rules,
-.records,
-.result {
+.records {
   width: min(535px, calc(100% - 32px));
 }
 .reading {
@@ -418,95 +455,6 @@ input::placeholder {
 .down {
   color: var(--sub);
 }
-.payout {
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1.25;
-  text-align: center;
-}
-.victory .payout {
-  color: var(--accent);
-}
-.payout span {
-  display: block;
-  font-size: 14px;
-  color: var(--muted);
-  font-weight: 400;
-  margin-bottom: 4px;
-}
-.reasons,
-.reasons b {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.reasons {
-  padding: 10px 0 18px;
-  color: var(--muted);
-  font-size: 13px;
-  gap: 12px;
-}
-.reasons b {
-  color: var(--accent);
-}
-.reasons strong {
-  color: var(--ink);
-}
-.scoreboard,
-.standings {
-  border-block: 1px solid var(--line);
-  font-size: 15px;
-}
-.scoreboard > div,
-.standings > div {
-  display: grid;
-  align-items: center;
-  gap: 6px;
-  grid-template-columns: minmax(36%, 1fr) repeat(3, 18%);
-  padding: 11px 8px;
-  text-align: right;
-}
-.scoreboard > div:first-child,
-.standings > div:first-child {
-  color: var(--muted);
-  font-size: 13px;
-  border-bottom: 1px solid var(--line);
-}
-.scoreboard > div > span:first-child,
-.standings > div > span:first-child {
-  text-align: left;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.scoreboard svg {
-  color: var(--accent);
-  vertical-align: -3px;
-  margin-right: 5px;
-}
-.is-me {
-  background: var(--soft);
-}
-.summary .help {
-  text-align: center;
-  margin: 15px 0;
-  font-size: 13px;
-}
-.ready-line {
-  text-align: center;
-  color: var(--sub);
-  margin-bottom: 15px;
-  font-size: 14px;
-}
-.summary-links {
-  justify-content: center;
-  gap: 24px;
-}
-.summary-links:not(:empty) {
-  margin-top: 12px;
-}
 
 .vote header {
   padding-top: var(--inset);
@@ -552,79 +500,6 @@ input::placeholder {
 .vote-body > .help {
   text-align: center;
 }
-.final-screen {
-  overflow: auto;
-  display: grid;
-  place-items: center;
-  padding: calc(4dvh + var(--top)) var(--side) calc(4dvh + var(--bottom));
-}
-.final-card {
-  text-align: center;
-  display: grid;
-  gap: 16px;
-  width: min(560px, 100%);
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-}
-.final-card p {
-  color: var(--muted);
-  font-size: 15px;
-}
-.final-meta {
-  letter-spacing: 0.03em;
-}
-.standings {
-  margin-top: 12px;
-  --avatar: 37px;
-}
-.standings > div {
-  grid-template-columns: minmax(0, 1fr) 20% 21%;
-  font-size: 16px;
-  padding: 14px 10px;
-}
-.standings .avatar {
-  display: inline-flex;
-  vertical-align: middle;
-  margin-right: 9px;
-}
-.final-card summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 15px;
-}
-.final-card details[open] summary svg {
-  transform: rotate(180deg);
-}
-.breakdown {
-  max-height: 38dvh;
-  overflow: auto;
-  margin-top: 14px;
-  font-size: 14px;
-  scrollbar-width: thin;
-}
-.breakdown table {
-  width: 100%;
-  border-spacing: 0;
-  white-space: nowrap;
-}
-.breakdown th,
-.breakdown td {
-  font-weight: 400;
-  border-bottom: 1px solid var(--line);
-  padding: 9px;
-}
-.breakdown thead th {
-  position: sticky;
-  top: 0;
-  background: var(--soft);
-}
-.final-card .game-btn {
-  width: min(280px, 100%);
-  margin: 10px auto;
-}
 @media (min-width: 1000px) and (min-height: 700px) {
   .sheet {
     --inset: calc(var(--ui) * 1.76);
@@ -634,7 +509,7 @@ input::placeholder {
   .sheet.create {
     width: calc(var(--ui) * 31.5);
   }
-  .sheet:is(.rules, .result, .records) {
+  .sheet:is(.rules, .records) {
     width: min(calc(var(--ui) * 38), 85vw);
   }
   .sheet h2 {
@@ -646,24 +521,17 @@ input::placeholder {
   .sheet .presets button,
   .sheet .reading dl,
   .sheet .reading h3,
-  .sheet .record,
-  .scoreboard,
-  .standings > div,
-  .final-card p {
+  .sheet .record {
     font-size: var(--ui);
   }
   .sheet .help,
   .sheet .hint,
-  .sheet .ready-line,
   .sheet .text-btn,
   .sheet .record small,
-  .sheet .reasons,
-  .sheet .scoreboard > div:first-child,
   .sheet .no-record {
     font-size: calc(var(--ui) * 0.85);
   }
-  .sheet .game-btn,
-  .final-card .game-btn {
+  .sheet .game-btn {
     font-size: calc(var(--ui) * 1.04);
     min-height: var(--action-h);
   }
@@ -686,7 +554,7 @@ input::placeholder {
   .sheet .picker {
     --avatar: calc(var(--ui) * 3.47);
   }
-  .sheet .toggle input {
+  .sheet .toggle input[type='checkbox'] {
     transform-origin: right;
     scale: 1.08;
   }
@@ -699,10 +567,6 @@ input::placeholder {
   .sheet .totals b {
     font-size: calc(var(--ui) * 1.65);
   }
-  .sheet .payout {
-    font-size: calc(var(--ui) * 2.55);
-  }
-  .sheet .payout span,
   .sheet .slider output {
     font-size: calc(var(--ui) * 0.92);
   }
@@ -712,30 +576,6 @@ input::placeholder {
   .sheet .close svg {
     width: calc(var(--ui) * 1.35);
     height: calc(var(--ui) * 1.35);
-  }
-  .final-card {
-    width: min(calc(var(--ui) * 37.5), 100%);
-    gap: var(--ui);
-  }
-  .final-card .game-btn {
-    width: 55%;
-  }
-  .final-card summary,
-  .breakdown {
-    font-size: calc(var(--ui) * 0.96);
-  }
-  .standings {
-    --avatar: calc(var(--ui) * 2.4);
-  }
-  .standings > div,
-  .scoreboard > div {
-    padding: calc(var(--ui) * 0.69) calc(var(--ui) * 0.55);
-  }
-}
-@media (max-width: 380px) {
-  .room-setting .switch-row button {
-    padding: 0.55em 0.5em;
-    font-size: 13px;
   }
 }
 @media (max-width: 480px), (max-height: 600px) {
@@ -776,40 +616,12 @@ input::placeholder {
   .hint {
     font-size: 13px;
   }
-  .scoreboard,
-  .standings > div {
-    font-size: 14px;
-  }
-  .payout {
-    font-size: 34px;
-  }
-  .reasons {
-    gap: 10px;
-    font-size: 12px;
-  }
-  .scoreboard > div {
-    grid-template-columns: minmax(0, 1fr) repeat(3, 17%);
-    padding-inline: 4px;
-  }
-  .standings > div {
-    padding: 12px 4px;
-    --avatar: 29px;
-  }
-  .standings .avatar {
-    margin-right: 5px;
-  }
   .record {
     font-size: 13px;
     gap: 6px;
   }
   .record small {
     font-size: 12px;
-  }
-  .final-card {
-    gap: 12px;
-  }
-  .summary-links {
-    gap: 14px;
   }
 }
 @media (max-width: 360px) {
@@ -845,8 +657,7 @@ input::placeholder {
     font-size: 14px;
   }
   .sheet .help,
-  .sheet .hint,
-  .ready-line {
+  .sheet .hint {
     font-size: 12px;
   }
   .sheet-content {
@@ -865,7 +676,7 @@ input::placeholder {
   .room-setting .switch-row button {
     padding: 0.38em 0.8em;
   }
-  .create .time-limit select {
+  .create .time-value input {
     height: 2.1em;
   }
 
@@ -885,54 +696,5 @@ input::placeholder {
   }
   .quorum {
     padding-top: 7px;
-  }
-  .result {
-    width: min(570px, calc(100% - 32px));
-  }
-  .payout {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    font-size: 24px;
-  }
-  .payout span {
-    margin: 0;
-    font-size: 13px;
-  }
-  .reasons {
-    padding: 5px;
-  }
-  .scoreboard > div {
-    padding: 5px 8px;
-  }
-  .summary .help,
-  .ready-line {
-    margin: 6px 0;
-  }
-  .summary-links:not(:empty) {
-    margin: 4px 0 -8px;
-  }
-  .final-screen {
-    padding-block: 12px;
-  }
-  .final-card {
-    gap: 6px;
-  }
-  .final-card p {
-    font-size: 13px;
-  }
-  .standings {
-    margin-top: 5px;
-  }
-  .standings > div {
-    --avatar: 25px;
-    padding: 5px;
-    font-size: 14px;
-  }
-  .final-card .game-btn {
-    min-height: 38px;
-    font-size: 14px;
-    margin: 4px auto;
   }
 }

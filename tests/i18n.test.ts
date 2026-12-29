@@ -30,7 +30,10 @@ describe.each(locales)('%s', (language) => {
     const names = deck().map((card) => cardName(t, card))
     expect(new Set(names).size).toBe(54)
     expect(names.slice(52)).toEqual([labels.cards.low, labels.cards.high])
-    expect(turnName(t, { seat: 1, type: 'skipRob' })).toBe(labels.action.skipRob)
+    expect(turnName(t, { seat: 1, type: 'bid', score: 0 })).toBe(labels.action.skipCall)
+    expect(turnName(t, { seat: 1, type: 'bid', score: 3 }, true)).toBe(
+      labels.action.bid.replace('{{score}}', '3'),
+    )
     const pair = { seat: 0, type: 'play', move: identify([44, 45])! } as const
     expect(turnName(t, pair)).toBe(labels.shape.pair)
     expect(turnName(t, pair, true)).toBe(labels.voice.pair.replace('{{rank}}', labels.voice.A))

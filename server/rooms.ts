@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import type { Server as HttpServer } from 'node:http'
 import { Server, type Socket } from 'socket.io'
-import { act, deal, multiplier, publicBoard, type Game } from '../shared/game.js'
+import { act, deal, multiplier, next, publicBoard, type Game } from '../shared/game.js'
 import type { MessageCode } from '../shared/messages.js'
 import { sameOrigin } from './api.js'
 import type { Accounts } from './accounts.js'
@@ -10,6 +10,7 @@ import {
   defaults as defaultOptions,
   validOptions,
   remainingCards,
+  requiresDouble,
   votesNeeded,
   voteStatus,
   type RoomRules,
@@ -33,7 +34,7 @@ type Seat = Player & {
   key: string
   link: Link | null
   away: number
-  results: (number | null)[]
+  results: number[]
 }
 type Room = {
   matchId: string
@@ -46,7 +47,6 @@ type Room = {
   deadline: number
   timer?: NodeJS.Timeout
   rules: RoomRules
-  scored: Set<Seat>
   last: MatchReport['last']
   vote: Dissolution | null
   voteNumber: number
@@ -56,6 +56,7 @@ type Room = {
 
 const defaults = {
   choiceMs: 12000,
+  nextRoundMs: 6000,
   botMs: 1050,
   graceMs: 6000,
   waitMs: 60000,
@@ -67,8 +68,8 @@ const playing = (room: Room) => !!room.game && room.game.phase !== 'over'
 const full = (room: Room) => room.seats.every((p) => p?.online)
 const publicPlayer = (p: Seat | null): Player | null => {
   if (!p) return null
-  const { name, avatar, score, ready, bot, auto, online, left } = p
-  return { name, avatar, score, ready, bot, auto, online, left }
+  const { name, avatar, score, bot, auto, online } = p
+  return { name, avatar, score, bot, auto, online }
 }
 function participant(profile: Profile, link: Link | null, userId: number | null = null): Seat {
   return {
@@ -83,7 +84,6 @@ function participant(profile: Profile, link: Link | null, userId: number | null 
     auto: false,
     score: 0,
     results: [],
-    ready: !link,
   }
 }
 function robot(room: Room) {
@@ -153,24 +153,25 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
   function finishMatch(room: Room, reason: MatchReport['reason']) {
     const discarded = playing(room)
     const completed = room.round - Number(discarded)
-    const players = new Set(room.scored)
-    for (const p of room.seats) if (p && !p.left) players.add(p)
-    const scores = Array.from(players).sort((a, b) => b.score - a.score)
+    const scores = room.seats
+      .flatMap((player, seat) => (player ? [{ player, seat }] : []))
+      .sort((a, b) => b.player.score - a.player.score)
     for (const [me, player] of room.seats.entries()) {
-      if (!player || player.bot || player.left) continue
+      if (!player || player.bot) continue
       const report: MatchReport = {
         code: room.code,
         reason,
         discarded,
         completed,
         total: room.rules.rounds!,
-        players: scores.map((p) => ({
+        players: scores.map(({ player: p, seat }) => ({
+          seat,
           name: p.name,
           avatar: p.avatar,
           bot: p.bot,
           mine: p === player,
           score: p.score,
-          rounds: Array.from({ length: completed }, (_, i) => p.results[i] ?? null),
+          rounds: p.results,
         })),
         me,
         last: room.last,
@@ -186,12 +187,9 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
   function resumeAfterVote(room: Room, message: MessageCode) {
     clearTimeout(room.voteTimer)
     room.vote = null
-    if (playing(room) && room.deadline) room.deadline = Date.now() + room.pausedTime
-    if (room.game?.result && full(room) && room.seats.every((p) => p!.ready)) begin(room)
-    else {
-      schedule(room)
-      send(room)
-    }
+    if (room.deadline) room.deadline = Date.now() + room.pausedTime
+    schedule(room)
+    send(room)
     for (const p of room.seats) p?.link?.emit('notice', message)
   }
 
@@ -243,7 +241,8 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
         landlord: g.landlord!,
         winner: { name, avatar, bot },
         landlordWon: g.result.winner === g.landlord,
-        grabs: g.grabs,
+        base: g.base,
+        doubled: g.doubled.map(Boolean),
         bombs: g.bombs,
       }
       room.seats.forEach((p, i) => {
@@ -252,15 +251,11 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
           const totals = accounts.totals(p.userId)
           for (const [link, auth] of sessions) if (auth.user.id === p.userId) link.emit('totals', totals)
         }
-        if (!room.solo) {
-          p!.results[room.round - 1] = g.result!.points[i]
-          room.scored.add(p!)
-        }
-        p!.ready = p!.bot
+        if (!room.solo) p!.results.push(result.points[i])
         p!.auto = false
       })
-      room.deadline = 0
-    } else if (g.phase === 'double' && room.rules.doubling === 'forced') {
+      room.deadline = !room.solo && room.round < room.rules.rounds! ? Date.now() + config.nextRoundMs : 0
+    } else if (g.phase === 'double' && requiresDouble(room.rules)) {
       room.deadline = 0
     } else room.deadline = Date.now() + (g.phase === 'play' ? room.rules.turnSeconds * 1000 : config.choiceMs)
     schedule(room)
@@ -270,8 +265,14 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
 
   function schedule(room: Room) {
     clearTimeout(room.timer)
-    if (!playing(room) || room.vote) return
-    const game = room.game!
+    const game = room.game
+    if (!game || room.vote) return
+    if (game.result) {
+      if (!room.deadline || room.solo) return
+      room.timer = setTimeout(() => begin(room), Math.max(0, room.deadline - Date.now()))
+      room.timer.unref()
+      return
+    }
     const index = game.current
     const seat = room.seats[index]!
     const now = Date.now()
@@ -293,7 +294,9 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
               ? game.previous
                 ? { type: 'pass' as const }
                 : { type: 'play' as const, cards: [game.hands[index][0]] }
-              : { type: game.phase === 'double' ? ('double' as const) : ('bid' as const), yes: true }
+              : game.phase === 'double'
+                ? { type: 'double' as const, yes: true }
+                : { type: 'bid' as const, score: 3 as const }
           act(game, index, fallback)
         }
         advance(room)
@@ -305,11 +308,11 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
 
   function begin(room: Room) {
     if (room.vote || (room.rules.rounds !== null && room.round >= room.rules.rounds)) return
-    room.game = deal(randomInt(3), Math.random, room.rules)
+    const first = room.last ? next(room.last.landlord) : randomInt(3)
+    room.game = deal(first, Math.random, room.rules)
     room.round++
     room.seats.forEach((p) => {
       p!.auto = false
-      p!.ready = p!.bot
     })
     advance(room)
   }
@@ -317,24 +320,26 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
   function remove(room: Room, index: number) {
     const seat = room.seats[index]!
     if (seat.link) memberships.delete(seat.link)
-    seat.link = null
-    seat.key = ''
-    if (playing(room)) {
-      room.seats[index] = robot(room)
-      if (room.game!.current === index) schedule(room)
-    } else if (room.game?.result) {
-      Object.assign(seat, { key: '', link: null, online: false, ready: false, away: 0, left: true })
-    } else {
-      room.seats[index] = null
-    }
-    const humans = room.seats.filter((s) => s && !s.bot && !s.left)
-    if (!humans.length) return closeRoom(room)
+    room.seats[index] = null
+    if (!room.seats.some((p) => p && !p.bot)) return closeRoom(room)
     if (room.host === index) {
       room.host = room.seats.findIndex((s) => !!s?.link)
-      if (room.host === -1) room.host = room.seats.findIndex((s) => s && !s.bot && !s.left)
+      if (room.host === -1) room.host = room.seats.findIndex((s) => s && !s.bot)
     }
     if (room.vote) resumeAfterVote(room, 'voteCancelled')
     else send(room)
+  }
+
+  function reconnect(room: Room, seat: number, link: Link) {
+    const p = room.seats[seat]!
+    if (p.link) {
+      memberships.delete(p.link)
+      p.link.emit('replaced')
+    }
+    p.link = link
+    p.online = true
+    p.away = 0
+    if (room.game?.current === seat) schedule(room)
   }
 
   function enter(link: Link, cmd: Extract<Command, { type: 'join' | 'resume' | 'create' }>): Reply {
@@ -363,15 +368,7 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
       )
         return error('roomExpired')
       room = found
-      const p = room.seats[seat]!
-      if (p.link) {
-        memberships.delete(p.link)
-        p.link.emit('replaced')
-      }
-      p.link = link
-      p.online = true
-      p.away = 0
-      if (room.game?.current === seat) schedule(room)
+      reconnect(room, seat, link)
     } else {
       if (cmd.type === 'create') {
         const opts = cmd.options === undefined ? defaultOptions : cmd.options
@@ -394,7 +391,6 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
                 doubling: opts.doubling,
               },
           last: null,
-          scored: new Set(),
           vote: null,
           voteNumber: 0,
           pausedTime: 0,
@@ -410,19 +406,24 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
         const found = rooms.get(cmd.code)
         if (!found || found.solo) return error('notFound')
         room = found
-        if (room.seats.some((s) => s?.userId === profile.id && !s.left)) return error('alreadyJoined')
-        if (room.vote) return error('joinAfterVote')
-        seat = room.seats.indexOf(null)
-        if (seat === -1 || room.game) return error('roomFull')
+        seat = room.seats.findIndex((s) => s?.userId === profile.id)
+        if (seat >= 0) {
+          const player = room.seats[seat]!
+          if (player.online || !room.game) return error('alreadyJoined')
+          player.key = randomBytes(24).toString('hex')
+          reconnect(room, seat, link)
+        } else {
+          if (room.vote) return error('joinAfterVote')
+          seat = room.seats.indexOf(null)
+          if (seat === -1 || room.game) return error('roomFull')
+        }
       }
-      room.seats[seat] = participant(profile, link, profile.id)
+      room.seats[seat] ??= participant(profile, link, profile.id)
     }
     memberships.set(link, { room, seat })
     if (cmd.type === 'create' && room.solo) {
       room.seats[1] = robot(room)
       room.seats[2] = robot(room)
-      begin(room)
-    } else if (!room.vote && room.game?.result && full(room) && room.seats.every((s) => s!.ready)) {
       begin(room)
     } else send(room)
     return { session: { code: room.code, key: room.seats[seat]!.key } }
@@ -452,6 +453,7 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
         break
       }
       case 'leave':
+        if (game && !room.solo) return error('finishMatch')
         remove(room, seat)
         break
       case 'bot':
@@ -465,22 +467,10 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
         if (game || seat !== room.host || !full(room)) return error('hostStarts')
         begin(room)
         break
-      case 'ready':
+      case 'again':
+        if (!room.solo) return error('finishMatch')
         if (!game?.result) return error('notOver')
-        if (room.seats.some((p) => p?.left)) return error('playerLeft')
-        player.ready = !player.ready
-        if (full(room) && room.seats.every((p) => p!.ready)) begin(room)
-        else send(room)
-        break
-      case 'waiting':
-        if (!game?.result || room.solo || (room.host !== seat && !room.seats.some((p) => p?.left)))
-          return error('hostReturns')
-        room.game = null
-        room.seats.forEach((p, i) => {
-          if (p?.left) room.seats[i] = null
-          else if (p) p.ready = p.bot
-        })
-        send(room)
+        begin(room)
         break
       case 'auto':
         if (!playing(room) || typeof cmd.enabled !== 'boolean') return error('startFirst')
@@ -542,7 +532,7 @@ export function attachRooms(http: HttpServer, accounts: Accounts, options: Parti
       for (const [link, s] of sessions) if (s.expires <= now) expire(link)
       for (const [key, data] of reports) if (data.expires <= now) reports.delete(key)
       for (const room of rooms.values()) {
-        if (playing(room)) continue
+        if (room.game && (!room.solo || playing(room))) continue
         room.seats.forEach((p, i) => {
           const ttl = room.game ? config.idleMs : config.waitMs
           if (p?.away && now - p.away >= ttl) remove(room, i)

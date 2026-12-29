@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { io, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Accounts } from '../server/accounts.js'
+import type { Action } from '../shared/game.js'
 import { defaults, type Options } from '../shared/room-rules.js'
 import { attachRooms } from '../server/rooms.js'
 import type {
@@ -78,6 +79,7 @@ beforeEach(async () => {
   accounts = new Accounts(':memory:')
   stop = attachRooms(http, accounts, {
     botMs: 9,
+    nextRoundMs: 460,
     choiceMs: 650,
     graceMs: 40,
     waitMs: 220,
@@ -124,7 +126,7 @@ it('keeps each hand private and rejects repeated or out-of-order requests', asyn
   expect((await fourth.send({ type: 'join', code: sessions[0].code })).error).toBeTruthy()
   expect((await clients[1].send({ type: 'start' })).error).toBeTruthy()
   await clients[0].send({ type: 'start' })
-  await waitFor(() => clients.every((p) => p.view.board?.phase === 'call'))
+  await waitFor(() => clients.every((p) => p.view.board?.phase === 'bid'))
   expect(new Set(clients.flatMap((p) => p.view.hand)).size).toBe(51)
   for (const p of clients) {
     const body = JSON.stringify(p.view)
@@ -134,7 +136,7 @@ it('keeps each hand private and rejects repeated or out-of-order requests', asyn
     for (const s of sessions) expect(body).not.toContain(s.key)
   }
   const index = clients[0].view.board!.current
-  const action: Command = { type: 'action', round: 1, step: 0, action: { type: 'bid', yes: true } }
+  const action: Command = { type: 'action', round: 1, step: 0, action: { type: 'bid', score: 1 } }
   expect((await clients[(index + 1) % 3].send(action)).error).toBeTruthy()
   expect(
     (await clients[index].send({ ...action, action: { type: 'play', cards: null as unknown as number[] } }))
@@ -159,7 +161,8 @@ it('recovers a disconnected hand and replaces an earlier session for the same se
   expect((await p.send({ type: 'resume', session: { ...session, key: '' } })).error).toBeTruthy()
   await p.send({ type: 'resume', session })
   expect(p.view.me).toBe(turn)
-  expect(p.view.hand).toEqual(hand)
+  expect(p.view.hand).toEqual(expect.arrayContaining(hand))
+  expect(p.view.hand).toHaveLength(p.view.board?.landlord === turn ? 20 : 17)
   const second = await connect(p)
   await second.send({ type: 'resume', session })
   await waitFor(() => p.replaced)
@@ -167,21 +170,43 @@ it('recovers a disconnected hand and replaces an earlier session for the same se
   expect(second.view.seats[turn]?.online).toBe(true)
 })
 
-it('settles a round and starts the next round after all players agree', async () => {
+async function turn(clients: Peer[], action: Action) {
+  const { board, round } = clients[0].view
+  const { current, step } = board!
+  const reply = await clients[current].send({ type: 'action', round, step, action })
+  if (!reply.error) await waitFor(() => clients.every((p) => p.view.board?.step === step + 1))
+  return reply
+}
+it('keeps a fixed roster and opens the next round after the last landlord without any ready commands', async () => {
   const { clients } = await room()
-  await clients[0].send({ type: 'start' })
-  await Promise.all(clients.map((p) => p.send({ type: 'auto', enabled: true })))
-  await waitFor(() => clients.every((p) => p.view.board?.phase === 'over'))
-  const scores = clients[0].view.seats.map((p) => p!.score)
+  const [host, second, third] = clients
+  await host.send({ type: 'start' })
+  const first = host.view.board!.current
+  expect(await turn(clients, { type: 'bid', score: 1 })).toEqual({})
+  expect(await turn(clients, { type: 'bid', score: 3 })).toEqual({})
+  const landlord = host.view.board!.landlord!
+  expect(landlord).toBe((first + 1) % 3)
+  expect((await host.send({ type: 'leave' })).error).toBe('finishMatch')
+  await autoplay(clients)
+  const scores = host.view.seats.map((p) => p!.score)
+  const deadline = host.view.deadline
+  expect(deadline).toBeGreaterThan(host.view.serverTime)
   for (const { view } of clients) {
     expect(view.board!.result!.points).toEqual(scores)
     expect(view.seats.every((p) => p && !p.auto)).toBe(true)
+    expect(view.deadline).toBe(deadline)
   }
-  await Promise.all(clients.map((p) => p.send({ type: 'ready' })))
+  expect((await second.send({ type: 'leave' })).error).toBe('finishMatch')
+  expect((await third.send({ type: 'again' })).error).toBe('finishMatch')
+  for (const type of ['waiting', 'ready', 'start'])
+    expect((await host.send({ type } as Command)).error).toBeTruthy()
   await waitFor(() => clients.every((p) => p.view.round === 2))
-  expect(clients[2].view.seats.map((p) => p!.score)).toEqual(scores)
-  await clients[0].send({ type: 'leave' })
-  await waitFor(() => clients[1].view.host === 1 && !!clients[1].view.seats[0]?.bot)
+  for (const { view } of clients) {
+    expect(view.board).toMatchObject({ phase: 'bid', current: (landlord + 1) % 3, base: 0, step: 0 })
+    expect(view.seats.map((p) => p!.score)).toEqual(scores)
+    expect(view.host).toBe(0)
+    expect(view.serverTime).toBeGreaterThanOrEqual(deadline - 2)
+  }
 })
 
 it('supports timed auto-play and cancellation in private practice', async () => {
@@ -203,24 +228,24 @@ it('releases expired seats while waiting', async () => {
   expect((await p.send({ type: 'resume', session: sessions[2] })).error).toBeTruthy()
 })
 
-it('retains departing scores, revokes their session and allows new players', async () => {
+it('reserves a disconnected seat across rounds and restores it to the same account by room code', async () => {
   const { clients, sessions } = await room()
-  await clients[0].send({ type: 'start' })
-  await Promise.all(clients.map((p) => p.send({ type: 'auto', enabled: true })))
-  await waitFor(() => clients.every((p) => p.view.board?.phase === 'over'))
-  const result = clients[1].view.board?.result
-  await clients[0].send({ type: 'leave' })
-  await waitFor(() => clients[1].view.seats[0]?.left === true)
-  expect(clients[1].view.host).toBe(1)
-  expect(clients[1].view.board?.result).toEqual(result)
-  expect((await clients[0].send({ type: 'resume', session: sessions[0] })).error).toBeTruthy()
-  expect((await clients[2].send({ type: 'ready' })).error).toBeTruthy()
-  await clients[2].send({ type: 'waiting' })
-  await waitFor(() => clients[1].view.seats[0] === null)
-  expect(clients[1].view.board).toBeNull()
-  await clients[1].send({ type: 'bot', seat: 0, add: true })
-  await clients[1].send({ type: 'start' })
-  expect(clients[1].view.round).toBe(2)
+  const [host, guest] = clients
+  await host.send({ type: 'start' })
+  await autoplay(clients)
+  const score = guest.view.seats[1]!.score
+  guest.link.close()
+  await waitFor(() => host.view.round === 2 && !host.view.seats[1]?.online)
+  const stranger = await connect()
+  const join = { type: 'join' as const, code: sessions[1].code }
+  expect((await stranger.send(join)).error).toBe('roomFull')
+  const restored = await connect(guest)
+  const session = (await restored.send(join)).session!
+  expect(session.key).not.toBe(sessions[1].key)
+  expect(restored.view).toMatchObject({ round: 2, me: 1 })
+  expect(restored.view.seats[1]).toMatchObject({ score, online: true, bot: false })
+  const old = await connect(guest)
+  expect((await old.send({ type: 'resume', session: sessions[1] })).error).toBe('roomExpired')
 })
 
 async function autoplay(clients: Peer[]) {
@@ -252,27 +277,15 @@ it('closes a room and sends final scores at the round limit', async () => {
   await waitFor(() => clients.every((c) => c.view.remaining?.length === 15))
   const totals = () => clients.map((p) => p.view.remaining!.reduce((a, b) => a + b))
   expect(totals()).toEqual([37, 37, 37])
-  const first = clients[0].view.board!.current
-  const bid = async (i: number, yes: boolean) =>
-    clients[(i + first) % 3].send({ type: 'action', action: { type: 'bid', yes }, round: 1, step: i })
-  await bid(0, false)
-  await bid(1, false)
-  await bid(2, false)
+  for (let i = 0; i < 3; i++) expect(await turn(clients, { type: 'bid', score: 0 })).toEqual({})
   await waitFor(() => clients.every((p) => p.view.board!.redeals === 1))
   expect(clients[0].view.round).toBe(1)
-  for (let i = 3; i < 6; i++)
-    await clients[(i + first + 1) % 3].send({
-      type: 'action',
-      action: { type: 'bid', yes: i === 3 },
-      round: 1,
-      step: i,
-    })
+  for (const score of [2, 0, 0] as const) expect(await turn(clients, { type: 'bid', score })).toEqual({})
   await waitFor(() => clients.every((p) => p.view.board?.phase === 'double'))
   expect(totals().sort()).toEqual([34, 37, 37])
   await autoplay(clients)
   const firstScores = clients[0].view.board!.result!.points
   expect(clients[0].report).toBeUndefined()
-  await Promise.all(clients.map((p) => p.send({ type: 'ready' })))
   await waitFor(() => clients.every((c) => c.view.round === 2))
   expect(totals()).toEqual([37, 37, 37])
   await autoplay(clients)
@@ -286,7 +299,10 @@ it('closes a room and sends final scores at the round limit', async () => {
       score: firstScores[i] + lastScore,
       rounds: [firstScores[i], lastScore],
     })
-    expect((await p.send({ type: 'ready' })).error).toBeTruthy()
+    expect(report.last?.base).toBe(p.view.board!.base)
+    expect(report.last?.doubled).toEqual(p.view.board!.doubled)
+    expect(report.players.find((r) => r.mine)?.seat).toBe(i)
+    expect((await p.send({ type: 'again' })).error).toBeTruthy()
   }
   expect((await clients[0].send({ type: 'join', code: sessions[0].code })).error).toBeTruthy()
 })
@@ -320,7 +336,6 @@ it('ends play after two votes and retains only completed rounds after reconnect'
   await a.send({ type: 'start' })
   await autoplay(clients)
   const points = a.view.board!.result!.points
-  await Promise.all(clients.map((p) => p.send({ type: 'ready' })))
   await waitFor(() => clients.every((p) => p.view.round === 2))
   await b.send({ type: 'dissolve' })
   const id = b.view.vote!.id
@@ -365,25 +380,40 @@ it('ignores bots for a two-player vote and rejects votes in practice', async () 
   await a.send(make(true))
   expect((await a.send({ type: 'dissolve' })).error).toBeTruthy()
 })
-it('keeps scores with the original players when seats are reused', async () => {
+it('pauses the automatic next deal for a vote and resumes its remaining delay on timeout', async () => {
   const { clients } = await room()
-  await clients[0].send({ type: 'start' })
+  const [host] = clients
+  await host.send({ type: 'start' })
   await autoplay(clients)
-  const firstScores = clients[0].view.board!.result!.points
-  await clients[2].send({ type: 'leave' })
-  await clients[0].send({ type: 'waiting' })
-  await clients[0].send({ type: 'bot', seat: 2, add: true })
-  await clients[0].send({ type: 'start' })
-  expect(clients[0].view.seats[2]?.score).toBe(0)
-  await autoplay(clients.slice(0, 2))
-  await clients[1].send({ type: 'dissolve' })
-  await waitFor(() => !!clients[0].report)
-  const report = clients[0].report!
-  expect(report.completed).toBe(2)
-  expect(report.players).toHaveLength(4)
-  expect(report.players.some((r) => r.rounds[0] === firstScores[2] && r.rounds[1] === null)).toBe(true)
-  expect(report.players.find((r) => r.bot)?.rounds[0]).toBe(null)
-  expect(report.players.reduce((sum, r) => sum + r.score, 0)).toBe(0)
+  const { deadline, board } = host.view
+  await host.send({ type: 'dissolve' })
+  expect(host.view.vote).toBeTruthy()
+  await waitFor(() => !host.view.vote)
+  expect(host.view.board?.result).toEqual(board!.result)
+  expect(host.view.deadline).toBeGreaterThanOrEqual(deadline + 200)
+  await waitFor(() => host.view.round === 2)
+  expect(host.view.board?.current).toBe((board!.landlord! + 1) % 3)
+  expect(accounts.totals(host.userId).games).toBe(1)
+})
+
+it('cancels a scheduled deal on dissolution and retains the settled round exactly once', async () => {
+  const { clients } = await room()
+  const [host, b] = clients
+  await host.send({ type: 'start' })
+  await autoplay(clients)
+  const scores = host.view.board!.result!.points
+  await host.send({ type: 'dissolve' })
+  await b.send({ type: 'vote', id: host.view.vote!.id, agree: true })
+  await waitFor(() => clients.every((p) => !!p.report))
+  for (const [seat, p] of clients.entries()) {
+    expect(p.report).toMatchObject({ reason: 'dissolved', completed: 1, discarded: false })
+    expect(p.report!.players.find((s) => s.mine)).toMatchObject({
+      seat,
+      score: scores[seat],
+      rounds: [scores[seat]],
+    })
+    expect(accounts.records(p.userId).records).toHaveLength(1)
+  }
 })
 
 it('requires authentication and binds a seat to its account and session', async () => {
@@ -403,27 +433,14 @@ it('requires authentication and binds a seat to its account and session', async 
 it('waits for manual doubles and applies the five-second timeout only to play', async () => {
   const { clients } = await room({ doubling: 'forced', turnSeconds: 5 })
   await clients[0].send({ type: 'start' })
-  const turn = async (type: 'bid' | 'double', yes: boolean) => {
-    const g = clients[0].view.board!
-    const result = await clients[g.current].send({
-      type: 'action',
-      round: 1,
-      step: g.step,
-      action: { type, yes },
-    })
-    if (!result.error) await waitFor(() => clients.every((p) => p.view.board!.step === g.step + 1))
-    return result
-  }
-  await turn('bid', true)
-  await turn('bid', false)
-  await turn('bid', false)
+  for (const score of [1, 0, 0] as const) expect(await turn(clients, { type: 'bid', score })).toEqual({})
   const step = clients[0].view.board!.step
   expect(clients[0].view.board?.phase).toBe('double')
   expect(clients[0].view.deadline).toBe(0)
-  expect((await turn('double', false)).error).toBe('mustDouble')
+  expect((await turn(clients, { type: 'double', yes: false })).error).toBe('mustDouble')
   await new Promise((r) => setTimeout(r, 740))
   expect(clients[0].view.board?.step).toBe(step)
-  for (let i = 0; i < 3; i++) expect(await turn('double', true)).toEqual({})
+  for (let i = 0; i < 3; i++) expect(await turn(clients, { type: 'double', yes: true })).toEqual({})
   const v = clients[0].view
   expect(v.board?.doubled).toEqual([true, true, true])
   expect(v.deadline - v.serverTime).toBeGreaterThan(4900)
@@ -433,15 +450,13 @@ it('waits for manual doubles and applies the five-second timeout only to play', 
 })
 
 it('resumes mandatory doubling after a failed vote and handles offline players', async () => {
-  const { clients, sessions } = await room({ doubling: 'forced' })
+  const { clients, sessions } = await room({ doubling: 'forcedThree' })
   const host = clients[0]
   await host.send({ type: 'start' })
-  for (const yes of [true, false, false]) {
-    const g = host.view.board!
-    const cmd: Command = { type: 'action', round: 1, step: g.step, action: { type: 'bid', yes } }
-    expect(await clients[g.current].send(cmd)).toEqual({})
-    await waitFor(() => clients.every((p) => p.view.board!.step === g.step + 1))
-  }
+  for (const score of [1, 2] as const)
+    expect((await turn(clients, { type: 'bid', score })).error).toBe('invalidBid')
+  expect(await turn(clients, { type: 'bid', score: 3 })).toEqual({})
+  expect((await turn(clients, { type: 'double', yes: false })).error).toBe('mustDouble')
   const { current, step } = host.view.board!
   const rest = clients.filter((_, i) => i !== current)
   const first = clients[current]

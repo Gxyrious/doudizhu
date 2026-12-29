@@ -1,3 +1,4 @@
+import { silence } from './silent'
 import { expect, test, type Page } from '@playwright/test'
 import { resources, type Locale } from '../src/locales'
 
@@ -14,6 +15,7 @@ test.use({ locale: 'en-GB' })
 test('switches an open sign-in form and preserves the invitation, errors and language', async ({ page }) => {
   const en = labels('en')
   const ja = labels('ja')
+  await silence(page)
   await page.goto('/?room=123456')
   await checkLocale(page, 'en')
   const name = 'Guest' + Date.now().toString(36)
@@ -59,6 +61,7 @@ test('keeps the same live game and history across three independently localized 
     await Promise.all(
       pages.map(async (client, i) => {
         client.on('pageerror', (e) => errors.push(e.message))
+        await silence(client)
         await client.goto('/')
         await checkLocale(client, languages[i])
         await button(client, d(i).auth.register).click()
@@ -82,8 +85,9 @@ test('keeps the same live game and history across three independently localized 
     await table.waitFor()
     const first = Number(await table.getAttribute('data-current'))
     const order = [first, (first + 1) % 3, (first + 2) % 3]
-    await act(first, 'call')
-    for (const seat of order.slice(1)) await act(seat, 'skipRob')
+    await button(pages[first], d(first).action.bid.replace('{{score}}', '2')).click()
+    for (const seat of order.slice(1)) await act(seat, 'skipCall')
+    for (const client of pages) await expect(client.locator('.factor strong')).toHaveText('2')
     await expect(button(pages[first], d(first).action.skipDouble)).toBeDisabled()
     for (const i of order.slice(1)) {
       await expect(pages[i].locator('.turn-label bdi')).toHaveText(names[first])

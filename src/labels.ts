@@ -20,6 +20,7 @@ export function cardName(t: TFunction, card: Card) {
 }
 
 export function turnName(t: TFunction, turn: Turn, spoken = false) {
+  if (turn.type === 'bid') return turn.score ? t('action.bid', { score: turn.score }) : t('action.skipCall')
   if (!turn.move) return t(`action.${turn.type}`)
   const { shape, top } = turn.move
   if (!spoken || !['single', 'pair', 'triple'].includes(shape)) return t(`shape.${shape}`)

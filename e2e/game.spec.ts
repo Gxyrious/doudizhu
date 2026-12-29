@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { silence } from './silent'
 import { createInstance } from 'i18next'
 import zh from '../locales/zh-CN.json' with { type: 'json' }
 
@@ -7,16 +8,18 @@ test.use({ locale })
 const translations = createInstance()
 void translations.init({ lng: locale, initAsync: false, resources: { [locale]: { translation: zh } } })
 const t = translations.getFixedT(locale)
+const bid = (score: number) => t('action.bid', { score })
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const click = (page: Page, name: string) => button(page, name).first().click()
 const uiErrors: string[] = []
-function observe(p: Page) {
+async function observe(p: Page) {
+  await silence(p)
   p.on('pageerror', (e) => uiErrors.push(e.message))
 }
 test.beforeEach(async ({ page }) => {
   uiErrors.length = 0
-  observe(page)
+  await observe(page)
   await page.goto('/')
   await register(page, 'Player')
 })
@@ -198,7 +201,7 @@ test('plays through a full round across three browsers and reconnects', async ({
   try {
     const players = [page, ...(await Promise.all(guests.map((c) => c.newPage())))]
     for (const p of players.slice(1)) {
-      observe(p)
+      await observe(p)
       await p.goto('/')
       await register(p, p === players[1] ? 'Alex' : 'Pat')
     }
@@ -246,6 +249,28 @@ test('plays through a full round across three browsers and reconnects', async ({
     await guests[0].setOffline(false)
     await expect(players[1].locator('.connecting')).toBeHidden()
     const table = page.locator('.table')
+    const first = Number(await table.getAttribute('data-current'))
+    const landlord = (first + 1) % 3
+    await expect(page.locator('.counter > span')).toHaveCSS('writing-mode', 'vertical-rl')
+    await expect(button(page, zh.dialog.exit)).toHaveCount(0)
+    await click(players[first], bid(1))
+    await expect(button(players[landlord], bid(1))).toBeDisabled()
+    await expect(button(players[landlord], bid(2))).toBeEnabled()
+    await click(players[landlord], bid(2))
+    const last = players[(landlord + 1) % 3]
+    await expect(button(last, bid(2))).toBeDisabled()
+    await click(last, zh.action.skipCall)
+    await expect(table).toHaveAttribute('data-phase', 'double')
+    await expect(table).toHaveAttribute('data-current', String(landlord))
+    for (const p of players) {
+      await expect(p.locator('.factor strong')).toHaveText('2')
+      await expect(p.locator('.player .score')).toHaveCount(3)
+      await expect(p.locator('.player[data-role="landlord"] .avatar')).toHaveCSS(
+        'background-color',
+        'rgb(237, 118, 43)',
+      )
+      await expect(p.locator('.player[data-role="farmer"]')).toHaveCount(2)
+    }
     let actions = 0
     let checkedLog = false
     while (actions++ < 185) {
@@ -268,7 +293,8 @@ test('plays through a full round across three browsers and reconnects', async ({
           await click(p, zh.action.play)
         }
       } else {
-        await click(p, phase === 'call' ? zh.action.call : phase === 'rob' ? zh.action.rob : zh.action.double)
+        expect(phase).toBe('double')
+        await click(p, zh.action.double)
       }
       await expect(table).not.toHaveAttribute('data-step', step)
       if (phase === 'play' && !checkedLog) {
@@ -311,9 +337,21 @@ test('plays through a full round across three browsers and reconnects', async ({
         await page.locator('.scoreboard b').allTextContents(),
       )
     }
-    await Promise.all(players.map((p) => click(p, zh.score.again)))
+    const scores = await page
+      .locator('.scoreboard .score-row')
+      .evaluateAll((rows) =>
+        rows.map((row) => [row.getAttribute('data-seat'), row.querySelector('b')!.textContent!]),
+      )
     for (const p of players) {
-      await expect(p.locator('.room-meta')).toContainText(t('common.round', { round: 2 }))
+      await expect(p.locator('.next-deal [role=timer]')).toBeVisible()
+      await expect(button(p, zh.score.again)).toHaveCount(0)
+      await expect(button(p, zh.common.lobby)).toHaveCount(0)
+    }
+    for (const p of players) {
+      await expect(p.locator('.room-meta')).toContainText(t('common.round', { round: 2 }), { timeout: 10000 })
+      await expect(p.locator('.table')).toHaveAttribute('data-current', String((landlord + 1) % 3))
+      for (const [seat, points] of scores)
+        await expect(p.locator(`.player[data-seat="${seat}"] .score`)).toHaveAttribute('data-short', points!)
       await expect(p.locator('.hand button')).toHaveCount(17)
     }
     for (const p of players) expect(await counterTotal(p)).toBe(37)
@@ -353,7 +391,7 @@ test('selects cards by touch, rotates the viewport and manages bot seats', async
     hasTouch: true,
   })
   const p = await context.newPage()
-  observe(p)
+  await observe(p)
   try {
     await p.goto('/')
     await register(p, 'Touch')
@@ -374,6 +412,10 @@ test('selects cards by touch, rotates the viewport and manages bot seats', async
     if (!box || !end) throw Error('Hand not dealt')
     await p.touchscreen.tap(box.x + 6, box.y + 18)
     await expect(p.locator('.hand .selected')).toHaveCount(1)
+    await p.touchscreen.tap(422, 146)
+    await p.touchscreen.tap(423, 145)
+    await expect(p.locator('.hand .selected')).toHaveCount(0)
+    await p.touchscreen.tap(box.x + 6, box.y + 18)
     const session = await context.newCDPSession(p)
     const historyKey = button(p, zh.history.button)
     const keyBox = await historyKey.boundingBox()
@@ -420,15 +462,17 @@ test('selects cards by touch, rotates the viewport and manages bot seats', async
     await expect(button(p, zh.action.clear)).toBeVisible()
     await button(p, zh.action.clear).tap()
     await expect(p.locator('.hand .selected')).toHaveCount(0)
-    await button(p, zh.dialog.exit).tap()
-    await button(p, zh.room.exit).tap()
+    await expect(button(p, zh.dialog.exit)).toHaveCount(0)
+    await button(p, zh.dialog.dissolve).tap()
+    await button(p, zh.vote.confirm).tap()
+    await button(p, zh.common.lobby).tap()
     await expect(button(p, zh.lobby.play)).toBeVisible()
   } finally {
     await context.close()
   }
 })
 
-test('fills the room code from an invite and replaces a departing player', async ({
+test('fills the room code from an invite and only allows dissolution between rounds', async ({
   browser,
   page,
   baseURL,
@@ -440,7 +484,7 @@ test('fills the room code from an invite and replaces a departing player', async
     isMobile: true,
     hasTouch: true,
   })
-  observe(guest)
+  await observe(guest)
   try {
     await click(page, zh.dialog.create)
     await click(page, zh.room.create)
@@ -466,12 +510,19 @@ test('fills the room code from an invite and replaces a departing player', async
     await Promise.all([page, guest].map((p) => click(p, zh.action.auto)))
     await expect(guest.locator('.result')).toBeVisible({ timeout: 125000 })
     const scores = await guest.locator('.scoreboard b').allTextContents()
-    await click(page, zh.common.lobby)
-    await expect(guest.locator('.summary')).toContainText(zh.score.vacancy)
+    await expect(button(page, zh.common.lobby)).toHaveCount(0)
+    await expect(button(guest, zh.score.again)).toHaveCount(0)
+    await guest.reload()
     await expect(guest.locator('.scoreboard b')).toHaveText(scores)
-    await click(guest, zh.score.back)
-    await expect(button(guest, zh.lobby.addBot)).toBeVisible()
-    await click(guest, zh.lobby.leave)
+    await click(guest, zh.common.close)
+    await expect(guest.locator('.turn-head')).toContainText(/\d/)
+    await click(guest, zh.table.showResult)
+    await guest.locator('.summary').getByRole('button', { name: zh.dialog.dissolve }).click()
+    await click(guest, zh.vote.confirm)
+    for (const p of [guest, page]) {
+      await expect(p.locator('.final-screen')).toContainText(t('score.complete', { round: 1, total: 8 }))
+      await expect(p.locator('.final-screen')).not.toContainText(zh.score.discarded)
+    }
   } finally {
     await guest.close()
   }
@@ -523,7 +574,12 @@ test('supports mouse selection on an overlapping desktop hand and ends at the ro
   await page.mouse.move(a.x + 10, a.y + 18, { steps: 10 })
   await page.mouse.up()
   await expect(page.locator('.hand .selected')).toHaveCount(1)
-  await click(page, zh.action.clear)
+  await page.mouse.dblclick(b.x + 10, b.y + 18)
+  await expect(page.locator('.hand .selected')).toHaveCount(1)
+  await page.mouse.click(960, 385)
+  await expect(page.locator('.hand .selected')).toHaveCount(1)
+  await page.mouse.dblclick(960, 385)
+  await expect(page.locator('.hand .selected')).toHaveCount(0)
   await click(page, zh.action.auto)
   await expect(page.locator('.final-screen')).toContainText(zh.score.final, { timeout: 125000 })
   await expect(page.locator('.final-screen')).toContainText(t('score.complete', { round: 1, total: 1 }))
@@ -537,7 +593,7 @@ test('supports mouse selection on an overlapping desktop hand and ends at the ro
 
 test('transfers ownership and closes a two-player room with one vote', async ({ browser, page, baseURL }) => {
   const p = await browser.newPage({ locale, baseURL })
-  observe(p)
+  await observe(p)
   try {
     await click(page, zh.dialog.create)
     await page.getByLabel(zh.room.customRounds).fill('13')
@@ -590,8 +646,11 @@ test('keeps both rounds and totals in sync after a reload', async ({ page }) => 
   const first = await page.locator('.scoreboard .is-me b').innerText()
   await page.locator('.summary').getByRole('button', { name: zh.dialog.dissolve }).click()
   await click(page, zh.common.cancel)
-  await click(page, zh.score.again)
-  await expect(page.locator('.room-meta')).toContainText(t('common.roundOf', { round: 2, total: 2 }))
+  await expect(page.locator('.next-deal')).toBeVisible()
+  await expect(button(page, zh.score.again)).toHaveCount(0)
+  await expect(page.locator('.room-meta')).toContainText(t('common.roundOf', { round: 2, total: 2 }), {
+    timeout: 10000,
+  })
   await expect(page.locator('.counter')).toBeVisible()
   await click(page, zh.action.auto)
   await expect(page.locator('.final-screen')).toContainText(t('score.complete', { round: 2, total: 2 }), {
@@ -624,7 +683,7 @@ test('restores the last result once after disconnecting at settlement', async ({
   baseURL,
 }) => {
   const guest = await browser.newPage({ locale, baseURL })
-  observe(guest)
+  await observe(guest)
   try {
     await click(page, zh.dialog.create)
     await click(page, t('room.preset', { rounds: 1 }))
@@ -698,6 +757,7 @@ test('separates account history and a local archive across logins', async ({ pag
   const points = await page.locator('.scoreboard .is-me b').innerText()
   const fresh = await browser.newPage({ locale, baseURL })
   try {
+    await observe(fresh)
     await fresh.goto('/')
     await login(fresh, username, '1')
     await expect(fresh.locator('.network')).toHaveText(zh.common.connected)
@@ -732,21 +792,28 @@ test('syncs room rules, waits for a manual double and times out only on play', a
     const sheet = page.getByRole('dialog')
     await expect(sheet.getByRole('checkbox')).toHaveCount(2)
     await expect(button(page, zh.room.free)).toHaveAttribute('aria-pressed', 'true')
-    await expect(sheet.locator('select option')).toHaveCount(16)
-    const limit = page.getByLabel(zh.room.turnTime)
+    await expect(sheet.locator('select')).toHaveCount(0)
+    const limit = sheet.getByRole('spinbutton', { name: zh.room.turnTime })
     await expect(limit).toHaveValue('20')
-    await limit.selectOption('5')
-    await click(page, zh.room.forced)
+    for (const invalid of ['', '4', '5.5', '21']) {
+      await limit.fill(invalid)
+      await expect(button(page, zh.room.create)).toBeDisabled()
+      await expect(sheet.locator('.hint.invalid')).toHaveText(t('room.invalidTime', { min: 5, max: 20 }))
+    }
+    await limit.fill('5')
+    await expect(sheet.locator('.hint.invalid')).toHaveCount(0)
+    await click(page, zh.room.forcedThree)
     await page.getByLabel(zh.room.mustBid).check()
     await click(page, zh.room.create)
     const code = await page.getByTestId('room-code').innerText()
     for (const [i, p] of guests.entries()) {
+      await observe(p)
       await p.goto('/?room=' + code)
       await register(p, zh.common.app.repeat(2) + i)
       await p.locator('dialog .game-btn').click()
       await expect(p.locator('.room-rules')).toContainText(zh.lobby.mustBid)
       await expect(p.locator('.room-rules')).toContainText(t('lobby.turnTime', { seconds: 5 }))
-      await expect(p.locator('.room-rules')).toContainText(zh.lobby.forced)
+      await expect(p.locator('.room-rules')).toContainText(zh.lobby.forcedThree)
     }
     await click(page, zh.lobby.start)
     const table = page.locator('main.table')
@@ -759,8 +826,12 @@ test('syncs room rules, waits for a manual double and times out only on play', a
       hand.filter((n) => n?.endsWith('2')).length === 4
     )
       await expect(button(starter, zh.action.skipCall)).toBeDisabled()
-    await click(starter, zh.action.call)
-    for (const i of [1, 2]) await click(players[(first + i) % 3], zh.action.skipRob)
+    else await expect(button(starter, zh.action.skipCall)).toBeEnabled()
+    await expect(button(starter, bid(1))).toBeDisabled()
+    await expect(button(starter, bid(2))).toBeDisabled()
+    await click(starter, bid(3))
+    await expect(table).toHaveAttribute('data-step', '1')
+    await expect(starter.locator('.factor strong')).toHaveText('3')
     await expect(button(starter, zh.action.skipDouble)).toBeDisabled()
     await expect(button(starter, zh.action.double)).toBeEnabled()
     await expect(starter.locator('.clock')).toHaveCount(0)
@@ -804,7 +875,7 @@ test('syncs room rules, waits for a manual double and times out only on play', a
 
 test('scales the lobby and room form and propagates sign-out to another tab', async ({ page }) => {
   const another = await page.context().newPage()
-  observe(another)
+  await observe(another)
   try {
     await another.goto('/')
     await expect(another.locator('.network')).toHaveText(zh.common.connected)
@@ -862,7 +933,7 @@ test('keeps play history available without the counter and restores all seats af
     await click(page, zh.room.create)
     const code = await page.getByTestId('room-code').innerText()
     for (const [i, p] of guests.entries()) {
-      observe(p)
+      await observe(p)
       await p.goto('/?room=' + code)
       await register(p, 'P' + i)
       await p.locator('dialog .game-btn').click()
@@ -882,10 +953,38 @@ test('keeps play history available without the counter and restores all seats af
       await owner.keyboard.up(shortcut)
       await expect(owner.locator('.kitty')).toBeVisible()
     }
-    await click(owner, zh.action.call)
-    await click(lower, zh.action.skipRob)
-    await click(upper, zh.action.skipRob)
+    await click(owner, bid(1))
+    await click(lower, zh.action.skipCall)
+    await click(upper, zh.action.skipCall)
     for (const p of [owner, lower, upper]) await click(p, zh.action.skipDouble)
+    await expect(button(owner, zh.action.hint)).toBeEnabled()
+    const hand = owner.locator('.hand button')
+    const firstCard = await hand.first().boundingBox()
+    const lastCard = await hand.last().boundingBox()
+    if (!firstCard || !lastCard) throw Error('Missing landlord hand')
+    const ranks = await hand.evaluateAll(
+      (cards, labels) => cards.map((c) => labels.findIndex((l) => c.ariaLabel?.endsWith(l))),
+      ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2', zh.cards.low, zh.cards.high],
+    )
+    const unique = [...new Set(ranks)].filter((r) => r >= 0 && r < 12)
+    const run = unique.find((r, i) => r - unique[i + 4] === 4)
+    if (run !== undefined) {
+      const from = await hand.nth(ranks.indexOf(run)).boundingBox()
+      const to = await hand.nth(ranks.lastIndexOf(run - 4)).boundingBox()
+      if (!from || !to) throw Error('Missing selected cards')
+      await owner.mouse.move(from.x + 8, from.y + 26)
+      await owner.mouse.down()
+      await owner.mouse.move(to.x + 8, to.y + 26, { steps: 10 })
+      await owner.mouse.up()
+      const chosen = await owner
+        .locator('.hand .selected')
+        .evaluateAll((cards) => cards.map((el) => Number(el.getAttribute('data-at'))))
+      const shape = chosen.map((idx) => ranks[idx])
+      expect([...new Set(shape)]).toEqual([run, run - 1, run - 2, run - 3, run - 4])
+      await expect(button(owner, zh.action.play)).toBeEnabled()
+      await owner.mouse.dblclick(683, 280)
+      await expect(owner.locator('.hand .selected')).toHaveCount(0)
+    }
     await owner.keyboard.down('h')
     await expect(owner.locator('.history-player span')).toHaveText([
       zh.history.landlord,
@@ -894,7 +993,7 @@ test('keeps play history available without the counter and restores all seats af
     ])
     await expect(owner.locator('.history-empty')).toHaveText(zh.history.empty)
     await expect(owner.locator('.play-history')).not.toContainText(
-      new RegExp([zh.action.call, zh.action.rob, zh.action.skipDouble, zh.action.skipRob].join('|')),
+      new RegExp([bid(1), zh.action.skipDouble, zh.action.skipCall].join('|')),
     )
     const cards: string[] = []
     for (let i = 0; i < 14; i++) {

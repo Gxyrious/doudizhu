@@ -4,7 +4,9 @@ import type { Turn } from './game.js'
 export const maxRounds = 99
 export const minTurnSeconds = 5
 export const maxTurnSeconds = 20
-export type BiddingRules = Readonly<{ forceCall: boolean; doubling: 'free' | 'forced' }>
+export const doublingModes = ['free', 'forced', 'forcedThree'] as const
+export type BiddingRules = Readonly<{ forceCall: boolean; doubling: (typeof doublingModes)[number] }>
+export const requiresDouble = (rules: BiddingRules) => rules.doubling !== 'free'
 export type Options = BiddingRules & Readonly<{ rounds: number; counter: boolean; turnSeconds: number }>
 export const defaults: Options = {
   rounds: 8,
@@ -22,6 +24,12 @@ export function requiresCall(cards: Card[], rules: BiddingRules) {
   )
 }
 
+export function validTurnSeconds(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isInteger(value) && value >= minTurnSeconds && value <= maxTurnSeconds
+  )
+}
+
 export function validOptions(value: unknown): value is Options {
   if (!value || typeof value !== 'object') return false
   const { rounds, counter, forceCall, turnSeconds, doubling } = value as Partial<Options>
@@ -32,11 +40,8 @@ export function validOptions(value: unknown): value is Options {
     rounds <= maxRounds &&
     typeof counter === 'boolean' &&
     typeof forceCall === 'boolean' &&
-    typeof turnSeconds === 'number' &&
-    Number.isInteger(turnSeconds) &&
-    turnSeconds >= minTurnSeconds &&
-    turnSeconds <= maxTurnSeconds &&
-    (doubling === 'free' || doubling === 'forced')
+    validTurnSeconds(turnSeconds) &&
+    doublingModes.some((mode) => mode === doubling)
   )
 }
 
@@ -52,8 +57,8 @@ export function remainingCards(hand: Card[], history: Turn[]) {
   return counts
 }
 
-export type Voter = { bot: boolean; left?: boolean } | null
-export const canVote = (seat: Voter) => !!seat && !seat.bot && !seat.left
+export type Voter = { bot: boolean } | null
+export const canVote = (seat: Voter) => !!seat && !seat.bot
 export const votesNeeded = (seats: Voter[]) => Math.ceil(seats.filter(canVote).length / 2)
 
 export type Dissolution = {

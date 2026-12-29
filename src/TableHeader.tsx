@@ -107,14 +107,16 @@ export function TableHeader({ view, blocked, ...controls }: Props) {
     <>
       <div className="topbar">
         <div className="table-nav">
-          <button
-            className="round"
-            title={t('dialog.exit')}
-            aria-label={t('dialog.exit')}
-            onClick={() => controls.open('exit')}
-          >
-            <ArrowLeft />
-          </button>
+          {view.solo && (
+            <button
+              className="round"
+              title={t('dialog.exit')}
+              aria-label={t('dialog.exit')}
+              onClick={() => controls.open('exit')}
+            >
+              <ArrowLeft />
+            </button>
+          )}
           <div className="room-meta">
             <strong>{view.solo ? t('common.practice') : t('table.room', { code: view.code })}</strong>
             <span>{roundName(t, view)}</span>
@@ -174,7 +176,10 @@ export function TableHeader({ view, blocked, ...controls }: Props) {
             <div className="kitty">
               <Spread cards={g.bottom.length ? g.bottom : [-1, -2, -3]} backs={!g.bottom.length} />
               <div className="factor">
-                {t('common.base')} <b>× {multiplier(g)}</b>
+                <span>
+                  {t('common.base')} <strong>{g.base || '–'}</strong>
+                </span>
+                <b>×{multiplier(g)}</b>
               </div>
             </div>
             {view.remaining && <CardCounter counts={view.remaining} />}

@@ -10,6 +10,7 @@ export default defineConfig({
   use: {
     baseURL,
     headless: true,
+    launchOptions: { args: ['--mute-audio', '--disable-speech-api'] },
     viewport: { width: 1366, height: 768 },
     screenshot: 'only-on-failure',
   },

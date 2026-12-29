@@ -1,19 +1,20 @@
 import { useTranslation } from 'react-i18next'
-import { displayName } from './labels'
-import { useEffect, useState } from 'react'
-import { ChevronDown, Check, X, Clock3 } from 'lucide-react'
-import type { RoomView, MatchReport } from '../shared/protocol'
+import { useSeconds } from './useSeconds'
+import { useState } from 'react'
+import { Check, X, Clock3 } from 'lucide-react'
+import type { RoomView } from '../shared/protocol'
 import {
   canVote,
   defaults,
+  doublingModes,
   maxRounds,
   minTurnSeconds,
   maxTurnSeconds,
   type Options,
   validOptions,
+  validTurnSeconds,
   votesNeeded,
 } from '../shared/room-rules'
-import { signed } from './model'
 import { Avatar } from './Avatar'
 import type { Send } from './useRoom'
 
@@ -24,9 +25,11 @@ export function CreateRoom({ send }: { send: Send }) {
   const [counter, setCounter] = useState(defaults.counter)
   const [forceCall, setForceCall] = useState(defaults.forceCall)
   const [doubling, setDoubling] = useState<Options['doubling']>(defaults.doubling)
-  const [turnSeconds, setSeconds] = useState(defaults.turnSeconds)
+  const [turnSeconds, setSeconds] = useState(String(defaults.turnSeconds))
   const [busy, setBusy] = useState(false)
-  const options = { rounds: Number(rounds), counter, forceCall, turnSeconds, doubling }
+  const options = { rounds: Number(rounds), counter, forceCall, turnSeconds: Number(turnSeconds), doubling }
+  const range = { min: minTurnSeconds, max: maxTurnSeconds }
+  const validTime = validTurnSeconds(options.turnSeconds)
   return (
     <form
       className="stack room-form"
@@ -69,37 +72,54 @@ export function CreateRoom({ send }: { send: Send }) {
             {custom && rounds && t('room.preset', { rounds: '' }).trim()}
           </label>
         </div>
-        {!validOptions(options) && (
+        {(options.rounds < 1 || options.rounds > maxRounds) && (
           <p className="hint invalid">{t('room.invalidRounds', { max: maxRounds })}</p>
         )}
       </fieldset>
-      <label className="toggle time-limit">
-        {t('room.turnTime')}
-        <select
-          aria-label={t('room.turnTime')}
-          value={turnSeconds}
-          onChange={(e) => setSeconds(Number(e.target.value))}
-        >
-          {Array.from({ length: maxTurnSeconds - minTurnSeconds + 1 }, (_, i) => i + minTurnSeconds).map(
-            (n) => (
-              <option key={n} value={n}>
-                {t('common.seconds', { seconds: n })}
-              </option>
-            ),
-          )}
-        </select>
-      </label>
-      <div className="room-setting">
-        <span>{t('room.doubling')}</span>
-        <div className="switch-row" role="group" aria-label={t('room.doubling')}>
-          <button type="button" aria-pressed={doubling === 'free'} onClick={() => setDoubling('free')}>
-            {t('room.free')}
-          </button>
-          <button type="button" aria-pressed={doubling === 'forced'} onClick={() => setDoubling('forced')}>
-            {t('room.forced')}
-          </button>
-        </div>
+      <div>
+        <label className="toggle time-limit">
+          <span>
+            {t('room.turnTime')} <small>{t('room.timeRange', range)}</small>
+          </span>
+          <span className="time-value">
+            <input
+              type="number"
+              inputMode="numeric"
+              required
+              min={range.min}
+              max={range.max}
+              step={1}
+              aria-label={t('room.turnTime')}
+              aria-invalid={!validTime}
+              aria-describedby={validTime ? undefined : 'time-error'}
+              value={turnSeconds}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setSeconds(e.target.value)}
+            />
+            {t('room.seconds')}
+          </span>
+        </label>
+        {!validTime && (
+          <p id="time-error" className="hint invalid">
+            {t('room.invalidTime', range)}
+          </p>
+        )}
       </div>
+      <fieldset className="room-setting">
+        <legend>{t('room.doubling')}</legend>
+        <div className="switch-row">
+          {doublingModes.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={doubling === mode}
+              onClick={() => setDoubling(mode)}
+            >
+              {t(`room.${mode}`)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <label className="toggle">
         {t('room.mustBid')}
         <input type="checkbox" checked={forceCall} onChange={(e) => setForceCall(e.target.checked)} />
@@ -152,12 +172,7 @@ export function Dissolve({ view, send, cancel }: RoomAction & { cancel: () => vo
 export function Vote({ view, send, offset }: RoomAction & { offset: number }) {
   const { t } = useTranslation()
   const vote = view.vote!
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(timer)
-  }, [])
-  const seconds = Math.max(0, Math.ceil((vote.expiresAt - now - offset) / 1000))
+  const seconds = useSeconds(vote.expiresAt, offset)
   const mine = vote.votes[view.me]
   const cast = (agree: boolean) => void send({ type: 'vote', id: vote.id, agree })
   return (
@@ -216,93 +231,5 @@ export function Vote({ view, send, offset }: RoomAction & { offset: number }) {
         </p>
       )}
     </div>
-  )
-}
-
-export function FinalScores({ report, dismiss }: { report: MatchReport; dismiss: () => void }) {
-  const { t } = useTranslation()
-  const { players, last, completed, total, discarded, reason } = report
-  return (
-    <main className="final-screen">
-      <section className="final-card">
-        <p className="final-meta">{t('common.roomNumber', { code: report.code })}</p>
-        <h1>{reason === 'completed' ? t('score.final') : t('score.closed')}</h1>
-        <p>
-          {t('score.complete', { round: completed, total })}
-          {discarded && ' · ' + t('score.discarded')}
-        </p>
-        {!!completed && (
-          <>
-            <div className="standings">
-              <div>
-                <span>{t('common.player')}</span>
-                <span>{t('common.round', { round: completed })}</span>
-                <span>{t('common.total')}</span>
-              </div>
-              {players.map((p, i) => {
-                const points = p.rounds[completed - 1]
-                return (
-                  <div key={i} className={p.mine ? 'is-me' : ''}>
-                    <span>
-                      <Avatar id={p.avatar} />
-                      {displayName(t, p)}
-                      {p.mine ? t('common.selfTag') : p.bot ? t('common.botTag') : ''}
-                    </span>
-                    <span>{points == null ? '—' : signed(points)}</span>
-                    <b className={p.score > 0 ? 'up' : 'down'}>{signed(p.score)}</b>
-                  </div>
-                )
-              })}
-            </div>
-            {last && (
-              <p className="help final-notes">
-                {t('common.round', { round: completed })} ·{' '}
-                {t('score.first', { name: displayName(t, last.winner) })} ·{' '}
-                {t(last.landlordWon ? 'score.landlordWin' : 'score.farmerWin')}
-                <br />
-                {t('score.grabs', { value: last.grabs })} · {t('score.bombs', { value: last.bombs })}
-                {last.spring && ' · ' + t(`score.${last.spring}`)} ·{' '}
-                {t('score.multiplier', { value: last.multiplier })}
-              </p>
-            )}
-            {completed > 1 && (
-              <details>
-                <summary>
-                  {t('score.details')} <ChevronDown />
-                </summary>
-                <div className="breakdown">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{t('score.rounds')}</th>
-                        {players.map((p, i) => (
-                          <th key={i}>
-                            {displayName(t, p)}
-                            {p.mine ? t('common.selfTag') : ''}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Array.from({ length: completed }, (_, n) => (
-                        <tr key={n}>
-                          <th>{t('common.round', { round: n + 1 })}</th>
-                          {players.map((p, i) => (
-                            <td key={i}>{p.rounds[n] == null ? '—' : signed(p.rounds[n])}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            )}
-          </>
-        )}
-        <button className="game-btn primary" onClick={dismiss}>
-          {t('common.lobby')}
-        </button>
-      </section>
-    </main>
   )
 }

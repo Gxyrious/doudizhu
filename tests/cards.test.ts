@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { beats, identify, rank, shuffle, type Card, type Shape } from '../shared/cards.js'
 import { legalMoves, suggestions } from '../shared/moves.js'
+import { selectRange } from '../src/selection.js'
 
 const labels = '3456789TJQKA2xy'
 function hand(pattern: string) {
@@ -100,5 +101,41 @@ describe('hand classification and comparison', () => {
         expect(actual).toHaveLength(valid.size)
       }
     }
+  })
+})
+
+describe('smart drag selection', () => {
+  it.each([
+    ['3345677', '34567'],
+    ['3445566778', '345678'],
+    ['TTJJQKAA2xy', 'TJQKA'],
+    ['3334455', '334455'],
+    ['3334445555', '333444555'],
+    ['3344567899', '3456789'],
+  ])('extracts %s as %s in either direction', (dragged, want) => {
+    const cards = hand(dragged)
+    for (const input of [cards, [...cards].reverse()]) {
+      const selected = selectRange(input, null)
+      expect(selected.every((c) => input.includes(c))).toBe(true)
+      expect(selected.map(rank).sort((a, b) => a - b)).toEqual(hand(want).map(rank))
+      expect(identify(selected)?.shape).toBe(move(want).shape)
+    }
+  })
+  it('preserves complete plays and never adds missing ranks to a broken sequence', () => {
+    for (const pattern of [...cases.map(([p]) => p), '3344556677', '334677', 'KKA2xy', '3344']) {
+      const input = hand(pattern)
+      expect(selectRange(input, null)).toEqual(input)
+    }
+  })
+  it('fits a legal response of the same shape and length without spending a bomb automatically', () => {
+    const reply = selectRange(hand('45566789'), move('34567'))
+    expect(identify(reply)).toMatchObject({ shape: 'straight' })
+    expect(reply).toHaveLength(5)
+    expect(beats(identify(reply)!, move('34567'))).toBe(true)
+    expect(selectRange(hand('444455'), move('33'))).toEqual(hand('55'))
+    expect(selectRange(hand('4466788'), move('66'))).toEqual(hand('88'))
+    const invalid = hand('44445')
+    expect(selectRange(invalid, move('AA'))).toEqual(invalid)
+    expect(selectRange(hand('4444'), move('AA'))).toEqual(hand('4444'))
   })
 })

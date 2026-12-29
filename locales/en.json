@@ -2,7 +2,7 @@
   "message": {
     "roundOver": "This round has ended.",
     "notYourTurn": "It’s not your turn yet.",
-    "mustCall": "Both jokers or four 2s require a bid.",
+    "mustCall": "Both jokers or all four 2s require a bid.",
     "mustDouble": "Doubling is required in this room.",
     "mustLead": "Play a hand to lead.",
     "invalidHand": "Invalid combination.",
@@ -32,8 +32,6 @@
     "seatChanged": "That seat has changed.",
     "hostStarts": "The host starts once all three seats are filled.",
     "notOver": "The round is still in progress.",
-    "playerLeft": "A player left. Return to the room first.",
-    "hostReturns": "The host can return to the room after scoring.",
     "startFirst": "Start a round first.",
     "staleTurn": "The game changed. Try again.",
     "disableAuto": "Turn off auto-play first.",
@@ -59,7 +57,9 @@
     "noFullscreen": "Full screen is unavailable.",
     "copied": "Room code copied.",
     "shareCode": "Share this room code manually: {{code}}",
-    "noMatch": "No playable hand beats that."
+    "noMatch": "No playable hand beats that.",
+    "invalidBid": "Choose an available bid above the current score.",
+    "finishMatch": "Finish the match or call a vote to close the room."
   },
   "common": {
     "app": "Dou Dizhu",
@@ -86,13 +86,12 @@
     "me": "You",
     "selfTag": " (you)",
     "botTag": " (bot)",
-    "leftTag": " (left)",
     "bot": "Bot",
     "offline": "Offline",
     "player": "Player",
     "total": "Total score",
     "counter": "Counter",
-    "base": "Base 1",
+    "base": "Base",
     "landlord": "Landlord",
     "farmer": "Farmer"
   },
@@ -141,7 +140,6 @@
     "leave": "Leave",
     "rounds_one": "{{count}} round",
     "rounds_other": "{{count}} rounds",
-    "finished": "{{count}} completed",
     "turnTime": "{{seconds}} s per turn",
     "free": "Optional doubling",
     "forced": "Required doubling",
@@ -158,7 +156,8 @@
     "orWait": "or wait",
     "start": "Start game",
     "needPlayers": "Waiting for 3 players",
-    "waitHost": "Waiting for the host to start…"
+    "waitHost": "Waiting for the host to start…",
+    "forcedThree": "Must double, bid 3 only"
   },
   "settings": {
     "open": "Settings",
@@ -178,10 +177,10 @@
     "custom": "Custom",
     "invalidRounds": "Enter 1 to {{max}} rounds.",
     "turnTime": "Turn timer",
-    "doubling": "Doubling",
+    "doubling": "Bids and doubling",
     "free": "Optional",
     "forced": "Required",
-    "mustBid": "Require a bid with both jokers or four 2s",
+    "mustBid": "Must bid with both jokers or all four 2s",
     "create": "Create",
     "codeHint": "6-digit room code",
     "codeNumber": "Room code {{code}}",
@@ -193,9 +192,12 @@
     "copied": "Link copied",
     "copyManually": "Select the link and copy it manually.",
     "leavePractice": "Leaving ends this practice round.",
-    "leaveMatch": "A bot will finish the round for you.",
     "exit": "Leave",
-    "resume": "Keep playing"
+    "resume": "Keep playing",
+    "forcedThree": "Must double, bid 3 only",
+    "seconds": "sec",
+    "timeRange": "{{min}}–{{max}} sec",
+    "invalidTime": "Enter a whole number from {{min}} to {{max}}."
   },
   "vote": {
     "discard": "The current round will be discarded.",
@@ -225,31 +227,27 @@
     "more": "Load more"
   },
   "score": {
-    "winner": "{{name}} went out first. The two farmers settled {{a}} and {{b}} points with the landlord.",
     "landlordWin": "Landlord wins",
     "landlordLoss": "Landlord loses",
     "farmerWin": "Farmers win",
     "farmerLoss": "Farmers lose",
     "spring": "Spring",
     "counterSpring": "Counter-spring",
-    "grabs": "Raises {{value}}",
-    "bombs": "Bombs {{value}}",
-    "multiplier": "Table ×{{value}}",
+    "bombs": "Bombs",
+    "multiplier": "Multiplier",
     "current": "Round",
     "total": "Total",
-    "vacancy": "A seat is open. Return to the room to fill it.",
-    "ready": "{{count}} / 3 ready",
-    "back": "Back to room",
-    "unready": "Not ready",
     "again": "Play again",
-    "seats": "Manage seats",
     "final": "Final scores",
     "closed": "Room closed",
     "complete": "{{round}} / {{total}} rounds completed",
     "discarded": "Unfinished round excluded",
     "first": "{{name}} went out first",
     "details": "Scores by round",
-    "rounds": "Round"
+    "rounds": "Round",
+    "mine": "My score",
+    "nextBid": "{{name}} bids first",
+    "nextRound": "Next round in {{seconds}}s"
   },
   "cards": {
     "high": "High Joker",
@@ -279,10 +277,7 @@
     "rocket": "Rocket"
   },
   "action": {
-    "call": "Bid",
     "skipCall": "No bid",
-    "rob": "Raise",
-    "skipRob": "No raise",
     "double": "Double",
     "skipDouble": "No double",
     "pass": "Pass",
@@ -292,7 +287,8 @@
     "auto": "Auto",
     "stop": "Stop auto-play",
     "clear": "Clear selection",
-    "reset": "Clear"
+    "reset": "Clear",
+    "bid": "Bid {{score}}"
   },
   "table": {
     "room": "Room {{code}}",
@@ -300,19 +296,22 @@
     "remaining": "Cards left",
     "ended": "Round over",
     "doubling": "Double points?",
-    "redeal": "Redealt · Bid",
+    "redeal": "New deal · Choose your bid",
     "follow": "Respond",
     "lead": "Lead",
     "showResult": "Show scores",
-    "waitCall": "Waiting for <player/> to bid…",
-    "waitRob": "Waiting for <player/> to raise…",
     "waitDouble": "<player/> is choosing a multiplier…",
     "waitPlay": "Waiting for <player/> to play…",
     "yourLead": "You lead",
     "auto": "Auto-play on",
     "confirmDouble": "Confirm double",
     "mustCall": "You must bid",
-    "info": "Table details"
+    "info": "Table details",
+    "bidding": "Choose your bid",
+    "highBid": "High bid {{score}}",
+    "waitBid": "Waiting for <player/> to bid…",
+    "threeOnly": "Pass or bid 3",
+    "mustThree": "You must bid 3"
   },
   "history": {
     "button": "History",
@@ -339,14 +338,14 @@
     "triple": "Triple, {{rank}}"
   },
   "rules": {
-    "bidding": "Deal and bidding",
+    "bidding": "Dealing and bidding",
     "deal": "Quick play seats you with two bots. Join a private room with a six-digit code. The host can add bots to empty seats. Each player gets 17 cards. Three stay face down.",
-    "bid": "The first bidder is chosen at random. Once someone bids for landlord, players who have yet to act can raise. If anyone raises, the first bidder gets one final chance to raise. The last bidder takes the three cards and leads against the two farmers. If nobody bids, the first seat rotates and cards are redealt. After three such deals the current first seat becomes landlord.",
-    "force": "With mandatory bidding, a player holding both jokers or all four 2s must bid first. If two players qualify, the first in turn order from the starting seat bids.",
+    "bid": "A random player bids first in round one. After that the player after the previous landlord opens. Each player may pass or bid 1, 2 or 3, beating any earlier bid. The highest bidder takes the kitty and leads as landlord. A bid of 3 wins immediately.",
+    "force": "With mandatory bids enabled, a player holding both jokers or all four 2s cannot pass on their turn.",
     "rooms": "Rooms and card counter",
-    "turns": "Each turn lasts 5–20 seconds. When doubling is required, “No double” is disabled. Each connected player in manual mode must select “Double”. Bots and auto-play follow the room rules.",
-    "limits": "The host chooses 1–99 rounds and whether to show the counter when creating a room. Redeals do not count as rounds. Final scores appear after the last round.",
-    "counter": "The counter excludes your hand and all cards already played. It includes the three face-down cards during bidding and updates from your perspective once the landlord takes them.",
+    "turns": "Set the play timer to 5–20 seconds. Doubling can be optional or required. When required, confirm it manually. The strictest setting also limits bids to 3. You can still pass unless your hand requires a bid.",
+    "limits": "Friend rooms play all 1–99 scheduled rounds automatically, with a short score break between rounds. The final standings appear at the end. Vote to close the room early.",
+    "counter": "The counter excludes your hand and all cards already played. It includes the kitty during bidding.",
     "votes": "Anyone can propose ending a room. At least half of the human players must agree, including the proposer. Disconnected players still count. Bots do not vote. If the vote fails or expires after 30 seconds, play resumes. Only finished rounds count toward scores.",
     "hands": "Hands and ranks",
     "order": "High Joker (red) > Low Joker (black) > 2 > A > K > Q > J > 10 down to 3. Suits are equal. Match the combination and length with a higher main rank. After two passes, the last player to play leads again.",
@@ -361,10 +360,12 @@
     "bomb": "Bomb",
     "bombText": "Four of a kind alone beats regular hands and lower bombs. Both jokers together form the unbeatable rocket.",
     "points": "Scoring",
-    "pointsText": "The first player out wins for their side. The two farmers win or lose together. The base score is 1. Each raise, bomb, rocket, spring or counter-spring doubles the table multiplier.",
+    "pointsText": "The first player out wins for their side. The winning bid sets the base score. Each bomb, rocket, spring or counter-spring doubles the shared multiplier.",
     "spring": "A spring means the landlord wins before either farmer plays. A counter-spring means the farmers win after the landlord plays only once. Each farmer scores separately against the landlord. Their points double if either player chose “Double” and quadruple if both did. The landlord’s score is the sum of the two results.",
     "controls": "Controls and auto-play",
-    "play": "Cards are sorted high to low. Click or drag to select and click again to deselect. Hint cycles through plays. Auto-play starts when time runs out or shortly after disconnection. Reconnect in the same tab and turn off auto-play to resume.",
-    "history": "Hold History or H to see plays. Release to return. Rows show the landlord, the next player and the previous player. Read left to right. A dash marks a pass. Drag, scroll or use the arrow keys for earlier plays."
+    "play": "Tap a card to toggle it. Drag across a group to pick a straight, consecutive pairs or a plane. When following, a matching play that beats the last one takes priority. Double-click or double-tap empty space to clear your selection. Hint cycles through legal plays.",
+    "history": "Hold History or H to see plays. Release to return. Rows show the landlord, the next player and the previous player. Read left to right. A dash marks a pass. Drag, scroll or use the arrow keys for earlier plays.",
+    "redeal": "If everyone passes, the next player opens a new deal in the same round. After three such deals the last opener becomes landlord at 1 point, or 3 if only bids of 3 are allowed.",
+    "auto": "Auto-play starts when time runs out or shortly after disconnection. Reopen the original tab or use the same account and room code to reclaim an offline seat. You can stop auto-play at any time."
   }
 }

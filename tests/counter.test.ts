@@ -16,7 +16,7 @@ it('subtracts the hand and public plays while distinguishing both jokers', () =>
 it('counts unseen cards for every seat after redeals and on every turn', () => {
   const game = deal(1)
   for (let i = 0; i < 9; i++) {
-    expect(act(game, game.current, { type: 'bid', yes: false })).toBeNull()
+    expect(act(game, game.current, { type: 'bid', score: 0 })).toBeNull()
     for (let seat = 0; seat < 3; seat++) {
       const unseen = game.hands
         .filter((_, i) => i !== seat)
@@ -41,7 +41,7 @@ it('counts unseen cards for every seat after redeals and on every turn', () => {
   }
   expect(game.phase).toBe('over')
 })
-it('requires whole rounds and counts disconnected voters until they leave', () => {
+it('requires whole rounds and counts all human seats including disconnected players', () => {
   expect(validOptions({ ...defaults, rounds: 99, counter: false })).toBe(true)
   for (const rounds of [NaN, 1.4, -1, 100, '2', null, 0])
     expect(validOptions({ ...defaults, rounds, counter: true })).toBe(false)
@@ -50,5 +50,7 @@ it('requires whole rounds and counts disconnected voters until they leave', () =
     bot = { bot: true }
   expect(votesNeeded([human, human, human])).toBe(2)
   expect(votesNeeded([human, human, bot])).toBe(1)
-  expect(votesNeeded([human, null, { bot: false, left: true }])).toBe(1)
+  const offline = { bot: false, online: false }
+  expect(votesNeeded([human, human, offline])).toBe(2)
+  expect(votesNeeded([human, null, offline])).toBe(1)
 })

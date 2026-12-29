@@ -1,8 +1,8 @@
 import { bins, rank, type Card } from './cards.js'
-import { next, type Action, type Board } from './game.js'
+import { allowedBids, next, type Action, type Board } from './game.js'
 import { suggestions } from './moves.js'
 
-import { defaults, requiresCall, type BiddingRules } from './room-rules.js'
+import { defaults, requiresDouble, type BiddingRules } from './room-rules.js'
 
 function strength(hand: Card[]) {
   const high = hand.reduce((s, c) => s + Math.max(0, rank(c) - 13), 0)
@@ -11,18 +11,17 @@ function strength(hand: Card[]) {
 
 export function decide(board: Board, hand: Card[], rules: BiddingRules = defaults): Action {
   const seat = board.current
-  if (board.phase === 'call' || board.phase === 'rob') {
-    return {
-      type: 'bid',
-      yes:
-        (board.phase === 'call' && requiresCall(hand, rules)) ||
-        strength(hand) >= (board.phase === 'call' ? 6 : 9),
-    }
+  if (board.phase === 'bid') {
+    const choices = allowedBids(board.base, hand, rules)
+    const value = strength(hand)
+    const target = value >= 12 ? 3 : value >= 9 ? 2 : value >= 6 ? 1 : 0
+    const score = choices.includes(target) ? target : choices[0]
+    return { type: 'bid', score }
   }
   if (board.phase === 'double') {
     return {
       type: 'double',
-      yes: rules.doubling === 'forced' || strength(hand) >= (seat === board.landlord ? 12 : 10),
+      yes: requiresDouble(rules) || strength(hand) >= (seat === board.landlord ? 12 : 10),
     }
   }
   const last = board.previous

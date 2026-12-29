@@ -1,22 +1,23 @@
 import { Trans, useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { displayName, turnName } from './labels'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, Clock3, Crown, RotateCcw, Sprout, UserRoundCheck } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { Bot, Clock3, Coins, Crown, RotateCcw, Sprout, UserRoundCheck, WifiOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { beats, identify, type Card } from '../shared/cards'
-import { next, type Board, type Turn, type Action } from '../shared/game'
+import { allowedBids, bidScores, next, type Board, type Turn, type Action } from '../shared/game'
 import { suggestions } from '../shared/moves'
 import type { RoomView } from '../shared/protocol'
 import { Hand, Spread } from './Cards'
 import { Avatar } from './Avatar'
 import type { ScreenProps } from './Lobby'
 import { TableHeader } from './TableHeader'
-import { requiresCall } from '../shared/room-rules'
+import { useSeconds } from './useSeconds'
+import { requiresDouble } from '../shared/room-rules'
 import { sound } from './audio'
 import { signed } from './model'
 
-export function Role({ landlord }: { landlord: boolean }) {
+function Role({ landlord }: { landlord: boolean }) {
   const { t } = useTranslation()
   return (
     <span className={'role ' + (landlord ? 'landlord' : 'farmer')}>
@@ -34,13 +35,18 @@ function Player({ view, seat, position }: { view: RoomView; seat: number; positi
   const current = seat === g.current && !g.result
   const count = g.counts[seat]
   const points = signed(p.score)
-  const detail = seat === view.me ? t('common.score', { points }) : t('cards.count', { count })
+  const score = t('common.score', { points })
+  const role = g.landlord === null ? undefined : g.landlord === seat ? 'landlord' : 'farmer'
   const state = !p.online ? t('common.offline') : p.auto ? t('action.auto') : p.bot ? t('common.bot') : ''
-  const status = [state, g.doubled[seat] && t('action.double')].filter(Boolean).join(' · ')
   return (
-    <div className={'player ' + position + (current ? ' active' : '')}>
+    <div className={'player ' + position + (current ? ' active' : '')} data-seat={seat} data-role={role}>
       <div className="portrait">
         <Avatar id={p.avatar} />
+        {g.doubled[seat] && (
+          <span className="double-mark" title={t('action.double')}>
+            ×2
+          </span>
+        )}
         {g.landlord !== null ? (
           <Role landlord={g.landlord === seat} />
         ) : (
@@ -49,27 +55,34 @@ function Player({ view, seat, position }: { view: RoomView; seat: number; positi
       </div>
       <div className="details">
         <strong title={name}>{name}</strong>
-        <span
-          className={seat === view.me ? 'score' : count <= 2 ? 'remain warn' : 'remain'}
-          title={seat === view.me ? detail : t('table.remaining')}
-          aria-label={detail}
-          data-short={seat === view.me ? points : count}
-        >
-          <span>{detail}</span>
+        <span className="score" aria-label={score} title={score} data-short={points}>
+          <Coins aria-hidden />
+          <span>{score}</span>
         </span>
-        {status && <small title={status}>{status}</small>}
+        <div className="player-meta">
+          {seat !== view.me && (
+            <span
+              className={count <= 2 ? 'remain warn' : 'remain'}
+              title={t('table.remaining')}
+              data-short={count}
+            >
+              <span>{t('cards.count', { count })}</span>
+            </span>
+          )}
+          {state && (
+            <small title={state} aria-label={state}>
+              {p.online ? <Bot /> : <WifiOff />}
+              <span>{state}</span>
+            </small>
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
 function Clock({ view, offset }: { view: RoomView; offset: number }) {
-  const [now, setNow] = useState(Date.now)
-  const seconds = Math.max(0, Math.ceil((view.deadline - (now + offset)) / 1000))
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 200)
-    return () => clearInterval(id)
-  }, [])
+  const seconds = useSeconds(view.deadline, offset)
   const mine = view.me === view.board!.current
   useEffect(() => {
     if (seconds > 0 && seconds <= 3 && mine) sound('hurry')
@@ -80,6 +93,12 @@ function Clock({ view, offset }: { view: RoomView; offset: number }) {
       {seconds}
     </span>
   )
+}
+
+function NextRound({ deadline, offset }: { deadline: number; offset: number }) {
+  const { t } = useTranslation()
+  const seconds = useSeconds(deadline, offset)
+  return <span>{t('score.nextRound', { seconds })}</span>
 }
 
 function Recent({ turn, side, leading }: { turn: Turn | null; side: string; leading: boolean }) {
@@ -101,8 +120,10 @@ function Recent({ turn, side, leading }: { turn: Turn | null; side: string; lead
 function phaseText(t: TFunction, g: Board) {
   if (g.phase === 'over') return t('table.ended')
   if (g.phase === 'double') return t('table.doubling')
-  if (g.phase === 'call') return g.redeals ? t('table.redeal') : t('action.call')
-  if (g.phase === 'rob') return t('action.rob')
+  if (g.phase === 'bid') {
+    if (g.base) return t('table.highBid', { score: g.base })
+    return g.redeals ? t('table.redeal') : t('table.bidding')
+  }
   return g.previous ? t('table.follow') : t('table.lead')
 }
 
@@ -146,12 +167,13 @@ export function Table({
   const [selected, select] = useState<Card[]>([])
   const [pending, setPending] = useState(false)
   const sending = useRef(false)
+  const tap = useRef<{ time: number; x: number; y: number } | null>(null)
   const seat = g.current
   const mine = me === seat
   const last = g.previous?.move ?? null
-  const mandatory =
-    (g.phase === 'call' && requiresCall(hand, view.rules)) ||
-    (g.phase === 'double' && view.rules.doubling === 'forced')
+  const bids = allowedBids(g.base, hand, view.rules)
+  const threeOnly = view.rules.doubling === 'forcedThree'
+  const forceDouble = requiresDouble(view.rules)
   const myPlay = mine && g.phase === 'play' && !mePlayer.auto
   const options = useMemo(() => (myPlay ? suggestions(hand, last) : []), [myPlay, hand, last])
   const move = selected.length ? identify(selected) : null
@@ -174,6 +196,15 @@ export function Table({
     setPending(false)
     sending.current = false
   }
+  function backgroundTap(e: PointerEvent<HTMLElement>) {
+    const prior = tap.current
+    tap.current = null
+    if (e.target !== e.currentTarget || e.pointerType !== 'touch' || !e.isPrimary || !selected.length) return
+    const { timeStamp: time, clientX: x, clientY: y } = e
+    if (prior && time - prior.time < 350 && Math.hypot(x - prior.x, y - prior.y) < 24) select([])
+    else tap.current = { time, x, y }
+  }
+
   function hint() {
     if (!options.length) {
       controls.notify('noMatch')
@@ -201,13 +232,7 @@ export function Table({
     if (!mine) {
       const name = displayName(t, seats[seat]!)
       const message =
-        g.phase === 'call'
-          ? 'table.waitCall'
-          : g.phase === 'rob'
-            ? 'table.waitRob'
-            : g.phase === 'double'
-              ? 'table.waitDouble'
-              : 'table.waitPlay'
+        g.phase === 'bid' ? 'table.waitBid' : g.phase === 'double' ? 'table.waitDouble' : 'table.waitPlay'
       return (
         <span className="turn-label">
           <Trans i18nKey={message} components={{ player: <bdi title={name}>{name}</bdi> }} />
@@ -234,31 +259,45 @@ export function Table({
           </button>
         </>
       )
-    const type = g.phase === 'double' ? 'double' : 'bid'
-    const label =
-      g.phase === 'call'
-        ? [t('action.skipCall'), t('action.call')]
-        : g.phase === 'rob'
-          ? [t('action.skipRob'), t('action.rob')]
-          : [t('action.skipDouble'), t('action.double')]
+    if (g.phase === 'bid')
+      return bidScores.map((score) => (
+        <button
+          key={score}
+          className={score === 3 ? 'game-btn primary' : 'game-btn'}
+          disabled={pending || !bids.includes(score)}
+          onClick={() => void action({ type: 'bid', score })}
+        >
+          {score ? t('action.bid', { score }) : t('action.skipCall')}
+        </button>
+      ))
     return (
       <>
         <button
           className="game-btn"
-          disabled={pending || mandatory}
-          onClick={() => void action({ type, yes: false })}
+          disabled={pending || forceDouble}
+          onClick={() => void action({ type: 'double', yes: false })}
         >
-          {label[0]}
+          {t('action.skipDouble')}
         </button>
         <button
           className="game-btn primary"
           disabled={pending}
-          onClick={() => void action({ type, yes: true })}
+          onClick={() => void action({ type: 'double', yes: true })}
         >
-          {label[1]}
+          {t('action.double')}
         </button>
       </>
     )
+  }
+  function turnPrompt() {
+    if (g.result && view.deadline) return <NextRound deadline={view.deadline} offset={offset} />
+    if (mePlayer.auto) return t('table.auto')
+    if (g.phase === 'double' && forceDouble) return t('table.confirmDouble')
+    if (g.phase === 'bid') {
+      if (!bids.includes(0)) return t(threeOnly ? 'table.mustThree' : 'table.mustCall')
+      if (threeOnly) return t('table.threeOnly')
+    }
+    return tip || phaseText(t, g)
   }
   const tip =
     selected.length && g.phase === 'play'
@@ -273,7 +312,17 @@ export function Table({
   const left = next(next(me)),
     right = next(me)
   return (
-    <main className="table" data-step={g.step} data-phase={g.phase} data-current={seat} data-me={me}>
+    <main
+      className="table"
+      data-step={g.step}
+      data-phase={g.phase}
+      data-current={seat}
+      data-me={me}
+      onDoubleClick={(e) => {
+        if (e.target === e.currentTarget && selected.length) select([])
+      }}
+      onPointerUp={backgroundTap}
+    >
       <TableHeader view={view} {...controls} blocked={blocked} />
       <Player view={view} seat={left} position="left" />
       <Player view={view} seat={right} position="right" />
@@ -287,17 +336,7 @@ export function Table({
           {view.deadline > 0 && !view.vote && !g.result && !seats[seat]?.auto && !seats[seat]?.bot && (
             <Clock offset={offset} view={view} key={g.step} />
           )}
-          {(mine || g.result) && (
-            <span>
-              {mePlayer.auto
-                ? t('table.auto')
-                : mandatory
-                  ? g.phase === 'double'
-                    ? t('table.confirmDouble')
-                    : t('table.mustCall')
-                  : tip || phaseText(t, g)}
-            </span>
-          )}
+          {(mine || g.result) && <span>{turnPrompt()}</span>}
         </div>
         <div className="actions">{actionRow()}</div>
       </div>
@@ -320,6 +359,7 @@ export function Table({
       <Hand
         key={round + '-' + g.redeals}
         hand={hand}
+        previous={myPlay ? last : null}
         selected={selected}
         select={select}
         disabled={!!g.result || !!view.vote || mePlayer.auto || pending}

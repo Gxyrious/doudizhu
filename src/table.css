@@ -87,12 +87,30 @@
 }
 .portrait {
   position: relative;
+  display: flex;
   flex: none;
 }
 .active .avatar {
   outline: 2px solid #e17a47;
   outline-offset: 3px;
   border-radius: 50%;
+}
+.double-mark {
+  position: absolute;
+  right: -0.65em;
+  top: -0.24em;
+  border-radius: 0.52em;
+  font-size: clamp(10px, calc(var(--avatar) * 0.22), 29px);
+  line-height: 1.36;
+  padding: 0.04em 0.4em;
+  color: white;
+  background: #373a41;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px white;
+}
+.player.right .double-mark {
+  right: auto;
+  left: -0.65em;
 }
 .role {
   position: absolute;
@@ -101,17 +119,17 @@
   transform: translateX(-50%);
   gap: 3px;
   white-space: nowrap;
-  color: #474b54;
+  color: #326451;
   font-size: 12px;
   font-weight: 600;
   border-radius: 7px;
-  background: #f2f3f5;
+  background: #e6f3ee;
   padding: 2px 6px;
   box-shadow: 0 0 0 2px #fff;
 }
 .role.landlord {
-  color: #a34419;
-  background: #ffe8d6;
+  color: #a03c09;
+  background: #ffead6;
 }
 .role svg {
   width: 13px;
@@ -141,17 +159,69 @@
   color: var(--muted);
   font-size: 14px;
 }
+.details .score,
+.player-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.38em;
+}
+.player.right .details .score,
+.player.right .player-meta {
+  justify-content: flex-end;
+}
+.player-meta:empty {
+  display: none;
+}
+.details .score {
+  color: var(--sub);
+  font-weight: 600;
+}
+.details .score svg {
+  width: 1em;
+  height: 1em;
+  color: var(--muted);
+}
+.player-meta small {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.player-meta small svg {
+  display: none;
+}
+@container (max-width: 136px) {
+  .remain + small svg {
+    display: block;
+  }
+  .remain + small span {
+    display: none;
+  }
+}
 .remain {
   font-weight: 600;
   font-size: 15px;
   white-space: nowrap;
 }
-@container (max-width: 68px) {
-  .details [data-short] span {
+@container (max-width: 100px) {
+  .details .score span {
     display: none;
   }
-  .details [data-short]::after {
+  .details .score::after {
     content: attr(data-short);
+  }
+}
+@container (max-width: 68px) {
+  .details .remain span {
+    display: none;
+  }
+  .details .remain::after {
+    content: attr(data-short);
+  }
+}
+@container (max-width: 48px) {
+  .details .score svg,
+  .player-meta .remain + small {
+    display: none;
   }
 }
 .remain.warn {
@@ -742,5 +812,25 @@ button.poker:active:not(:disabled) {
   }
   .actions .game-btn {
     font-size: 14px;
+  }
+}
+.table[data-phase='bid'] .actions .game-btn {
+  min-width: clamp(58px, 8.35vw, 280px);
+  padding-inline: 0.8em;
+}
+@media (max-width: 670px) {
+  .table[data-phase='bid'] .actions {
+    gap: 1.6vw;
+  }
+  .table[data-phase='bid'] .actions .game-btn {
+    padding-inline: 0.4em;
+    min-width: min(20vw, 90px);
+    font-size: clamp(13px, 3.8vw, 16px);
+  }
+}
+@media (max-width: 670px) and (min-aspect-ratio: 6/5) {
+  .table[data-phase='bid'] .actions .game-btn {
+    font-size: clamp(12px, 2.3vw, 14px);
+    min-width: 13.5vw;
   }
 }
